@@ -264,7 +264,7 @@
               </div>
             </div>
             <section id="journalView" hidden aria-label="Daily journal">
-              <div class="journal-heading"><div><p class="eyebrow">Daily entry</p><h3>Journal</h3></div><button type="button" id="journalTrends" class="ghost-button">Sleep trends</button></div>
+              <div class="journal-heading"><div><p class="eyebrow">Daily entry</p><h3>Journal</h3></div><div class="journal-tools"><button type="button" id="journalReminders" class="ghost-button">Reminders</button><button type="button" id="journalTrends" class="ghost-button">Sleep trends</button></div></div>
               <div id="journalDateControl"></div>
               <textarea id="journalBody" aria-label="Journal entry" placeholder="What stayed with you today?"></textarea>
               <div class="journal-sleep"><label>Fell asleep <input id="journalBed" type="time" /></label>
@@ -556,6 +556,7 @@
           <button type="button" data-studio-action="task">New task</button>
           <button type="button" data-studio-action="area">New area</button>
           <button type="button" id="workspaceJournal">Open journal</button>
+          <button type="button" id="workspaceQuickCapture">Quick capture</button>
           <button type="button" data-studio-action="export">Backup</button>
         </div>
       </section>
@@ -577,15 +578,20 @@
           <label class="studio-setting-row">Catch up missed reminders <input id="jrCatchUp" type="checkbox" checked /></label>
           <label>Windows reminder opens <select id="jrOpenTarget"><option value="laptop">Laptop app</option><option value="website">Website</option></select></label>
           <small id="jrStatus" role="status"></small>
-          <div class="modal-actions"><button class="ghost-button" type="button" id="jrWindowsExport">Export Windows schedule</button><a class="ghost-button" href="Life-Atlas-Windows-Reminders.zip" download>Windows setup</a></div>
-          <small>Closed-app alerts require Windows setup or an imported calendar reminder.</small>
+          <div class="modal-actions"><a class="ghost-button" href="lifeatlas-reminder-test:send" id="jrNativeTest">Test Windows banner</a><a class="ghost-button" href="ms-settings:notifications">Windows notification settings</a></div>
+          <details class="reminder-help"><summary>Closed-app reminder setup</summary>
+            <ol><li>Choose the time and repeat schedule below.</li><li>Export Windows schedule, then download and extract the reminder installer.</li><li>Open <strong>Install Life Atlas Reminders.cmd</strong> in the extracted folder. Select the schedule JSON you just exported.</li></ol>
+            <div class="modal-actions"><button class="ghost-button" type="button" id="jrWindowsExport">Export Windows schedule</button><a class="ghost-button" href="Life-Atlas-Windows-Reminders.zip" download>Download reminder installer</a></div>
+            <p>Repeat these steps only when changing the Windows schedule. No terminal commands are needed.</p>
+          </details>
+          <small id="jrWindowsHelp">For missing banners: Windows Settings > System > Notifications > Life Atlas > Show notification banners. Do not disturb can silence banners. The Windows companion must be installed for the Windows test.</small>
           <div class="reminder-pair"><label>At <input id="jrTime" type="time" required /></label>
             <label>Starting <input id="jrStart" type="date" required /></label></div>
           <div class="reminder-pair"><label>Every <input id="jrInterval" type="number" min="1" max="99" required /></label>
             <label>Period <select id="jrFrequency"><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></label></div>
           <div class="weekday-picker" id="jrDays" aria-label="Reminder weekdays" hidden></div>
           <label>End date (optional) <input id="jrEnd" type="date" /></label>
-          <div class="modal-actions"><button class="ghost-button" type="button" id="jrTest">Test reminder</button><button class="ghost-button" type="button" id="jrExport">Export to calendar</button><button class="primary-button compact" type="submit">Save reminder</button></div>
+          <div class="modal-actions"><button class="ghost-button" type="button" id="jrTest">Test browser reminder</button><button class="ghost-button" type="button" id="jrExport">Export to calendar</button><button class="primary-button compact" type="submit">Save reminder</button></div>
         </form>
       </section>
       <section class="studio-pane" data-studio-pane="settings" hidden>
@@ -615,6 +621,10 @@
             <option value="notes,homework,topics">Notes / Tasks / Areas</option>
           </select>
         </div>
+        <label class="studio-setting-row">
+          <span><strong>Quick capture</strong><small>Area-linked notes and checklist window.</small></span>
+          <input id="workspaceQuickEnabled" type="checkbox" checked />
+        </label>
         <label class="studio-setting-row">
           <span><strong>Gentle motion</strong><small>Use soft transitions when completing tasks.</small></span>
           <input id="motionToggle" type="checkbox" checked />
@@ -780,5 +790,6 @@
     <script src="journal.js"></script>
     <script src="habits.js"></script>
     <script src="app.js"></script>
+    <script src="quick-capture.js"></script>
   </body>
 </html>

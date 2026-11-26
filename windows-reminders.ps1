@@ -101,6 +101,8 @@ function Show-JournalToast([bool]$IsTest) {
     $toast.Group = 'LifeAtlas'
     $toast.ExpirationTime = [DateTimeOffset]::Now.AddHours(12)
     $notifier.Show($toast)
+    $errorFile = Join-Path $homeDir 'last-error.txt'
+    if (Test-Path -LiteralPath $errorFile) { Remove-Item -LiteralPath $errorFile }
 }
 
 if ($ValidateOnly) {
@@ -111,6 +113,7 @@ if ($ValidateOnly) {
 if ($Remove) {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-journal' -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-reminder-test' -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath ('HKCU:\Software\Classes\AppUserModelId\'+$appId) -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
     Write-Output 'Windows reminders removed. Your Life Atlas data is unchanged.'
@@ -149,6 +152,13 @@ try {
         Set-Item -Path $protocol -Value 'URL:Life Atlas journal'
         New-ItemProperty -Path $protocol -Name 'URL Protocol' -Value '' -Force | Out-Null
         Set-Item -Path ($protocol+'\shell\open\command') -Value ('"'+$powershell+'" '+$openArgs)
+        # A separate fixed action lets the app test a banner without accepting shell arguments.
+        $testProtocol = 'HKCU:\Software\Classes\lifeatlas-reminder-test'
+        New-Item -Path ($testProtocol+'\shell\open\command') -Force | Out-Null
+        Set-Item -Path $testProtocol -Value 'URL:Test Life Atlas reminder'
+        New-ItemProperty -Path $testProtocol -Name 'URL Protocol' -Value '' -Force | Out-Null
+        $testArgs = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Test' -f $worker
+        Set-Item -Path ($testProtocol+'\shell\open\command') -Value ('"'+$powershell+'" '+$testArgs)
         $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Run' -f $worker)
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $triggers = @(New-ScheduledTaskTrigger -Daily -At $c.reminder.time; New-ScheduledTaskTrigger -AtLogOn -User $user)

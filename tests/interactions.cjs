@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, "..");
 const artifacts = path.join(root, "test-artifacts");
 fs.mkdirSync(artifacts, { recursive: true });
 const allowed = new Set(["index.html", "app.js", "styles.css", "controls.js", "controls.css", "area-map.js",
-  "vendor/d3.v7.min.js", "journal.js", "habits.js", "manifest.json", "sw.js", "icon.svg"]);
+  "vendor/d3.v7.min.js", "journal.js", "habits.js", "quick-capture.js", "manifest.json", "sw.js", "icon.svg"]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://localhost").pathname).replace(/^\//, "") || "index.html";
@@ -175,16 +175,16 @@ let browser;
     const today = todayKey();
     const weekday = new Date(`${today}T12:00:00`).getDay();
     state.habits = [
-      { id: "bulk-pending", name: "Read", days: [weekday], completedDates: ["2026-01-01"], createdAt: 1 },
-      { id: "bulk-done", name: "Walk", days: [weekday], completedDates: [today], createdAt: 1 },
-      { id: "bulk-off", name: "Practice", days: [(weekday + 1) % 7], completedDates: [], createdAt: 1 }
+      { id: "bulk-pending", name: "Read", days: [0,1,2,3,4,5,6], completedDates: ["2026-01-01"], createdAt: 1 },
+      { id: "bulk-done", name: "Walk", days: [0,1,2,3,4,5,6], completedDates: [today], createdAt: 1 },
+      { id: "bulk-off", name: "Weekly practice", days: [weekday], completedDates: [], createdAt: 1 }
     ];
     state.settings.habitsViewAll=false;
     els.habitDate.value = today;
     render();
   });
   await page.locator("#completeHabitsToday").click();
-  assert.equal(await page.locator("#completeHabitsToday").innerText(), "Undo complete all");
+  assert.equal(await page.locator("#completeHabitsToday").innerText(), "Undo daily completion");
   assert(await page.locator("#completeHabitsToday").isEnabled());
   assert.equal(await page.locator(".habit-card.done").count(), 0,"completed weekday habits leave the due list");
   assert.deepEqual(await page.evaluate(() => {
@@ -192,7 +192,7 @@ let browser;
   }), await page.evaluate(() => [["2026-01-01", todayKey()], [todayKey()], []]), "only due habits complete, without duplicates");
   assert(await page.evaluate(() => habitStreak(state.habits[0]) >= 1), "bulk completion updates streaks");
   await page.reload();
-  assert.equal(await page.locator("#completeHabitsToday").innerText(), "Undo complete all", "undo survives reload");
+  assert.equal(await page.locator("#completeHabitsToday").innerText(), "Undo daily completion", "undo survives reload");
   await page.locator("#completeHabitsToday").click();
   assert.deepEqual(await page.evaluate(() => state.habits.map((habit) => habit.completedDates)),
     await page.evaluate(() => [["2026-01-01"], [todayKey()], []]), "undo preserves previously checked habits");
@@ -507,6 +507,7 @@ let browser;
   const windowsDownload=page.waitForEvent("download");
   await page.locator("#jrOpenTarget").selectOption("laptop",{force:true});
   await page.locator("#journalReminderForm [type=submit]").click();
+  await page.locator(".reminder-help summary").click();
   await page.locator("#jrWindowsExport").click();
   const windowsConfig=JSON.parse(fs.readFileSync(await (await windowsDownload).path(),"utf8"));
   assert.equal(windowsConfig.app,"Life Atlas");
@@ -523,6 +524,7 @@ let browser;
   assert.equal(await page.locator("#jrOpenTarget").inputValue(),"laptop","notification destination persists");
   await page.locator("#jrOpenTarget").selectOption("website",{force:true});
   const websiteDownload=page.waitForEvent("download");
+  await page.locator(".reminder-help summary").click();
   await page.locator("#jrWindowsExport").click();
   const websiteConfig=JSON.parse(fs.readFileSync(await (await websiteDownload).path(),"utf8"));
   assert.equal(websiteConfig.reminder.openTarget,"website");
@@ -547,10 +549,13 @@ let browser;
   assert.equal(await page.evaluate(()=>state.habits[0].completionEvents.length),0,"undo removes the precise timestamp");
   await page.locator("#habitViewAll").click();
   assert.equal(await page.locator(".habit-card").count(),1,"undo makes it due again");
-  await page.locator("#completeHabitsToday").click();
-  assert.equal(await page.locator(".habit-card").count(),0,"bulk completion fills the current interval");
-  await page.locator("#completeHabitsToday").click();
-  assert.equal(await page.locator(".habit-card").count(),1,"bulk undo restores due habit");
+  assert(await page.locator("#completeHabitsToday").isDisabled(), "hourly habits are excluded from daily bulk completion");
+  await page.locator(".habit-card [data-action=toggle]").click();
+  assert.equal(await page.locator(".habit-card").count(),0,"individual completion fills the current interval");
+  await page.locator("#habitViewAll").click();
+  await page.locator(".habit-card [data-action=toggle]").click();
+  await page.locator("#habitViewAll").click();
+  assert.equal(await page.locator(".habit-card").count(),1,"individual undo restores due habit");
   await page.locator(".habit-card [data-action=toggle]").click();
   await page.evaluate(()=>{
     const h=state.habits[0], e=h.completionEvents[0];
@@ -605,12 +610,12 @@ let browser;
     try {
       state.habits=[test]; state.habitBulkCompletions={}; state.habitBulkEventIds={};
       els.habitDate.value=key;
-      completeHabitsToday();
+      recordHabitCompletion(test,key);
       const first=test.completionEvents[0];
       first.at=now-2*3600000; first.date=dateKey(new Date(first.at)); test.completedDates=[first.date];
-      completeHabitsToday();
+      const latest=recordHabitCompletion(test,key);
       const two=test.completionEvents.length;
-      completeHabitsToday();
+      removeHabitCompletion(test,key,latest);
       const one=test.completionEvents.length;
       const due=intervalHabitStatus(test,key,now);
       return {two,one,original:test.completionEvents[0].id===first.id,ready:due.ready};

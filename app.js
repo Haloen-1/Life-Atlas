@@ -95,6 +95,8 @@ const defaultState = {
 };
 
 let state = loadState();
+let lastSavedAtlasState;
+try { lastSavedAtlasState = localStorage.getItem(STORAGE_KEY); } catch { /* Quick capture reports storage failures on save. */ }
 let folderModalMode = "add";
 let folderModalParentId = "root";
 let pendingDeleteTopicId = null;
@@ -711,6 +713,7 @@ function applyAppSettings() {
   const tabOrder = settings.areaTabOrder || defaultState.settings.areaTabOrder;
   els.areaTabOrderSelect.value = tabOrder.join(",");
   tabOrder.forEach((view) => els.subjectTabs.append(els.subjectTabs.querySelector(`[data-view="${view}"]`)));
+  applyTopicsPlacement();
   els.motionToggle.checked = settings.gentleMotion !== false;
   journalEl("defaultBlockMinutes").value = String(settings.blockMinutes || 60);
   els.habitDeleteNameRequired.checked = settings.requireHabitNameToDelete === true;
@@ -1352,7 +1355,9 @@ function moveTopicHierarchy(draggedId, targetId, mode) {
 }
 
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const serialized = JSON.stringify(state);
+  localStorage.setItem(STORAGE_KEY, serialized);
+  lastSavedAtlasState = serialized;
 }
 
 function exportLifeAtlasData() {
@@ -1931,14 +1936,11 @@ function toggleHabit(habitId, key = selectedHabitDate()) {
 
 function completeHabitsToday() {
   const key = selectedHabitDate();
-  const scheduled = state.habits.filter((habit) => isHabitScheduled(habit, key));
-  const previousBatch = state.habitBulkCompletions[key];
-  const pending = state.habits.filter((habit) => habitCanComplete(habit, key));
-  if (!scheduled.length && !previousBatch) return;
-  const newIntervalDue = pending.some(habit => habitRule(habit, key).mode === "interval");
-  const undo = Boolean(previousBatch) && !newIntervalDue || !pending.length;
+  const { scheduled, pending, batch } = dailyHabitBatch(key);
+  if (!scheduled.length && !batch.length) return;
+  const undo = batch.length > 0 || !pending.length;
   if (undo) {
-    const ids = new Set(previousBatch || scheduled.map((habit) => habit.id));
+    const ids = new Set(batch.length ? batch : scheduled.map((habit) => habit.id));
     state.habits.forEach((habit) => {
       if (ids.has(habit.id)) removeHabitCompletion(habit, key, state.habitBulkEventIds[key]?.[habit.id]);
     });
@@ -1955,7 +1957,7 @@ function completeHabitsToday() {
   saveState();
   renderHabitChange(render);
   if (!undo) celebrate();
-  showToast(undo ? "Habit completion undone." : `All habits complete for ${key === todayKey() ? "today" : shortDate(key)}.`);
+  showToast(undo ? "Daily habit completion undone." : `Daily habits complete for ${key === todayKey() ? "today" : shortDate(key)}.`);
 }
 
 function setupHabitEditor() {
@@ -2793,13 +2795,9 @@ function animateViewChange(viewKey) {
 
 function applyTopicsPlacement() {
   const focusPanel = currentTopic().focusPanel === "notes" ? "notes" : "tasks";
-  const orders = focusPanel === "notes"
-    ? { folder: 1, notes: 2, task: 3 }
-    : { folder: 1, task: 2, notes: 3 };
-
-  els.folderPanel.style.order = orders.folder;
-  els.taskPanel.style.order = orders.task;
-  els.notesPanel.style.order = orders.notes;
+  const panels = { topics: els.folderPanel, homework: els.taskPanel, notes: els.notesPanel };
+  (state.settings.areaTabOrder || defaultState.settings.areaTabOrder)
+    .forEach((view, index) => { panels[view].style.order = index + 1; });
   els.taskPanel.classList.toggle("primary-panel", focusPanel === "tasks");
   els.notesPanel.classList.toggle("primary-panel", focusPanel === "notes");
 }
@@ -2949,9 +2947,10 @@ function renderChildren(topicId) {
     card.dataset.topicId = child.id;
     card.addEventListener("click", () => selectTopic(child.id, true, { collapsePrevious: true }));
     card.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") selectTopic(child.id, true, { collapsePrevious: true });
+      if (event.target === card && event.key === "Enter") selectTopic(child.id, true, { collapsePrevious: true });
     });
     card.addEventListener("dragstart", (event) => {
+      if (event.target.closest("button")) { event.preventDefault(); return; }
       draggedTopicId = child.id;
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", child.id);
@@ -2985,11 +2984,19 @@ function renderChildren(topicId) {
       <strong>${escapeHtml(child.title)}</strong>
       <span class="folder-note">${escapeHtml(notePreview(child))}</span>
       <span class="folder-meta">${state.tasks.filter((task) => task.topicId === child.id && !task.done).length} tasks</span>
+      <div class="area-quick-actions">
+        <button type="button" data-capture="tasks" aria-label="Quick tasks for ${escapeHtml(child.title)}">+ Task</button>
+        <button type="button" data-capture="notes" aria-label="Quick note for ${escapeHtml(child.title)}">+ Note</button>
+      </div>
     `;
     card.querySelector(".folder-delete").addEventListener("click", (event) => {
       event.stopPropagation();
       deleteTopic(child.id);
     });
+    card.querySelectorAll("[data-capture]").forEach(button => button.addEventListener("click", event => {
+      event.stopPropagation();
+      window.openAreaQuickCapture?.(child.id, button.dataset.capture);
+    }));
     els.childTopics.appendChild(card);
   });
 }
@@ -3149,14 +3156,14 @@ function renderHabits() {
   habitCalendar.sync();
   const selectedDate = selectedHabitDate();
   const selectedLabel = selectedDate === todayKey() ? "today" : shortDate(selectedDate);
-  const scheduled = state.habits.filter((habit) => isHabitScheduled(habit, selectedDate));
-  const allDone = scheduled.length > 0 && scheduled.every((habit) => !habitCanComplete(habit, selectedDate));
-  const hasBatch = Boolean(state.habitBulkCompletions[selectedDate]);
-  const newIntervalDue = state.habits.some(habit => habitRule(habit, selectedDate).mode === "interval" && habitCanComplete(habit, selectedDate));
+  const { scheduled, pending, batch } = dailyHabitBatch(selectedDate);
+  const allDone = scheduled.length > 0 && !pending.length;
+  const hasBatch = batch.length > 0;
   els.completeHabitsToday.hidden = !state.habits.length;
   els.completeHabitsToday.disabled = !scheduled.length && !hasBatch;
   els.completeHabitsToday.classList.toggle("all-done", allDone);
-  els.completeHabitsToday.textContent = hasBatch && !newIntervalDue ? "Undo complete all" : allDone ? "Uncheck all" : scheduled.length ? (selectedDate === todayKey() ? "Complete all today" : "Complete all for this day") : "No habits scheduled";
+  els.completeHabitsToday.textContent = hasBatch ? "Undo daily completion" : allDone ? "Uncheck daily habits" : scheduled.length ? "Complete daily habits" : "No daily habits due";
+  els.completeHabitsToday.title = "Daily routines only. Weekly and longer-interval habits stay unchanged.";
   const viewAll = state.settings.habitsViewAll === true;
   const viewButton = document.querySelector("#habitViewAll");
   viewButton.setAttribute("aria-pressed", String(viewAll));
@@ -3195,7 +3202,7 @@ function renderHabits() {
       </div>
       <div class="row-actions">
         <button type="button" data-action="toggle" ${!canComplete && !done ? "disabled" : ""}>${canComplete ? "Check" : done ? (interval ? "Undo latest" : "Done") : interval ? "Waiting" : "Day off"}</button>
-        <button type="button" data-action="edit">Edit</button>
+        <button class="habit-edit-quiet" type="button" data-action="edit" title="Edit habit">Edit</button>
         <button type="button" data-action="delete">x</button>
       </div>
     `;

@@ -18,6 +18,77 @@
   --shadow: 0 18px 45px rgba(61, 50, 34, 0.13);
 }
 
+/* Quiet, area-linked capture surfaces. */
+.habit-card .habit-edit-quiet {
+  min-height: 28px; padding: 4px 6px; border-radius: 5px;
+  font-size: 0.75rem; font-weight: 500; background: transparent; color: var(--muted);
+}
+.habit-card .habit-edit-quiet:hover { background: var(--soft); color: var(--ink); }
+.subject-tab { touch-action: pan-y; user-select: none; }
+.subject-tab.tab-moving { opacity: 0.55; cursor: ew-resize; }
+.journal-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.reminder-help { font-size: 0.82rem; line-height: 1.6; }
+.reminder-help summary { cursor: pointer; color: var(--green-dark); }
+.reminder-help ol { padding-left: 20px; }
+.area-quick-actions { grid-column: 2 / -1; display: flex; gap: 6px; margin-top: 7px; }
+.area-quick-actions button {
+  padding: 4px 7px; border-radius: 5px; font-size: 0.7rem; font-weight: 500;
+  color: var(--green-dark); background: transparent; transition: background 160ms ease;
+}
+.area-quick-actions button:hover { background: var(--soft); }
+.hide-quick-capture .area-quick-actions { display: none; }
+.quick-launcher {
+  position: fixed; bottom: 18px; right: 20px; z-index: 35;
+  padding: 10px 15px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--green-dark); box-shadow: 0 3px 16px #00000010;
+  font-size: 0.8rem; transition: background 160ms ease, transform 160ms ease;
+}
+.quick-launcher:hover { background: var(--soft); transform: translateY(-2px); }
+.quick-capture {
+  position: fixed; right: 20px; bottom: 18px; z-index: 80;
+  width: min(370px, calc(100vw - 24px)); max-height: min(620px, calc(100dvh - 36px));
+  display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+  background: var(--panel); color: var(--ink); animation: quick-arrive 200ms ease-out;
+}
+.quick-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.quick-heading strong { flex: 1; font-size: 0.9rem; }
+.quick-heading button { padding: 5px; background: transparent; color: var(--muted); font-size: 0.72rem; }
+.quick-heading .quick-close { width: 28px; height: 28px; font-size: 1.4rem; font-weight: 300; display: grid; place-items: center; padding: 0; }
+.quick-area-picker { position: relative; min-width: 0; }
+.quick-area-trigger { width: 100%; text-align: left; background: var(--soft); color: var(--green-dark); border-radius: 6px; padding: 9px 12px; font-size: 0.82rem; overflow-wrap: anywhere; }
+.quick-area-menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); animation: quick-arrive 140ms ease-out; }
+.quick-area-menu input { width: 100%; min-width: 0; padding: 8px; font-size: 0.8rem; }
+.quick-area-options { max-height: 190px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.quick-area-options button { display: block; text-align: left; width: 100%; overflow-wrap: anywhere; background: transparent; color: var(--ink); padding: 8px; font-size: 0.8rem; border-radius: 5px; }
+.quick-area-options button:hover, .quick-area-options button[aria-pressed=true] { background: var(--soft); }
+.quick-tabs { display: flex; gap: 3px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+.quick-tabs button { border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; background: transparent; color: var(--muted); transition: background 150ms ease; }
+.quick-tabs button[aria-pressed=true] { background: var(--soft); color: var(--green-dark); }
+.quick-form { display: flex; flex-direction: column; gap: 8px; }
+.quick-form .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quick-form textarea { width: 100%; min-height: 64px; max-height: 170px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 0.85rem; color: var(--ink); background: var(--panel); }
+.quick-form button { align-self: flex-end; min-height: 32px; padding: 6px 12px; font-size: 0.78rem; }
+.quick-tasks { overflow-y: auto; min-height: 0; max-height: 235px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.quick-task { display: flex; align-items: flex-start; gap: 9px; padding: 10px 2px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 0.85rem; }
+.quick-task input { width: 17px; height: 17px; min-height: 0; padding: 0; flex: 0 0 17px; accent-color: var(--green); margin-top: 2px; }
+.quick-task span { min-width: 0; overflow-wrap: anywhere; }
+.quick-empty, .quick-status { font-size: 0.75rem; color: var(--muted); margin: 0; line-height: 1.5; }
+.quick-status { min-height: 18px; overflow-wrap: anywhere; }
+.quick-status button { background: transparent; color: var(--green-dark); text-decoration: underline; font-size: inherit; }
+body.quick-window { background: var(--panel); min-width: 0; }
+.quick-window .quick-capture { position: static; width: 100%; max-height: 100dvh; min-height: 100dvh; box-shadow: none; border: 0; border-radius: 0; }
+.quick-window .quick-tasks { flex: 1; max-height: none; }
+@keyframes quick-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+body.reduced-motion .quick-capture, body.reduced-motion .quick-area-menu { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .quick-capture, .quick-area-menu { animation: none; }
+}
+@media (max-width: 480px) {
+  .quick-capture { right: 12px; bottom: 12px; }
+  .habit-card .row-actions { gap: 3px; flex-wrap: wrap; max-width: 145px; }
+}
+
 * {
   box-sizing: border-box;
 }

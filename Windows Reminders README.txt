@@ -1,28 +1,36 @@
 Life Atlas Windows journal reminders
 
-1. In Workspace > Permissions, choose the time, recurrence, and whether the
-   Windows reminder opens the Laptop app or Website.
-2. Select Export Windows schedule. This exports only the schedule and app address.
-3. Extract this setup ZIP. Run Install Life Atlas Reminders.cmd and choose the exported JSON.
-4. After changing the schedule in Life Atlas, export it again and rerun setup.
+Inside Life Atlas: Schedule > Journal > Reminders.
+Alternatively, use the Workspace button at the bottom-left > Permissions.
 
-The installer adds one per-user Windows scheduled task, a Life Atlas Reminders
-Start Menu shortcut, and a journal-opening protocol. It stores only its schedule
-and helper files under LocalAppData\Life Atlas Reminders. It does not read your
-journal entries or change your browser storage. No administrator account is needed.
+First-time setup (or updating the schedule):
+1. Choose the time, recurrence, and Laptop app or Website destination.
+2. Open "Closed-app reminder setup" and select Export Windows schedule.
+   This exports only the schedule and app address, not your journal entries.
+3. Download the reminder installer ZIP and extract it.
+4. Double-click Install Life Atlas Reminders.cmd in the extracted folder.
+   Choose the schedule JSON you just exported.
 
-The task runs at the chosen time and checks your recurrence. It can catch up when
-you sign in or the task resumes later that day. You must be signed into Windows;
-it cannot display a banner while the computer is shut down.
+To test: click Test Windows banner in Life Atlas's reminder settings.
+Allow Windows to open the Life Atlas reminder helper if prompted.
+This requires the updated Windows companion. Test browser reminder is separate
+and works only with the app open.
 
-Windows controls banner appearance, duration, sounds, and Do not disturb.
-Allow Life Atlas notifications in Windows Settings > System > Notifications.
+If no banner appears:
+Open Windows Settings > System > Notifications.
+Turn off Do not disturb, or add Life Atlas to Set priority notifications.
+Scroll to Life Atlas and click its NAME (not its switch).
+Enable Show notification banners. Windows controls the styling and sounds.
 
-To test, run in PowerShell:
-& "$env:LOCALAPPDATA\Life Atlas Reminders\windows-reminders.ps1" -Test
+The installer adds one per-user Windows scheduled task, a Start Menu shortcut,
+and fixed journal-opening and test-banner protocols. It stores only schedule
+and helper files under LocalAppData\Life Atlas Reminders. It does not read
+journal entries or change browser storage. No administrator account is needed.
 
-To uninstall:
+The task runs at the chosen time and checks the recurrence. It can catch up
+when you sign in or the task resumes later that day. You must be signed into
+Windows; it cannot display a banner while the computer is shut down.
+
+Optional command-line uninstall (not needed for normal use):
 & "$env:LOCALAPPDATA\Life Atlas Reminders\windows-reminders.ps1" -Remove
-
-Uninstall removes the task, protocol, and shortcut. The tiny schedule and helper
-files remain in LocalAppData for optional reuse. Your Life Atlas data is untouched.
+This removes the task, protocols, and shortcut. Your app data is unchanged.

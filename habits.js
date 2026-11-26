@@ -19,6 +19,22 @@ function habitRule(habit, key) {
   };
 }
 
+function isDailyHabit(habit, key) {
+  const rule = habitRule(habit, key);
+  return rule.mode === "weekdays" || rule.cadence === "days"
+    ? rule.days.length === 7
+    : rule.every === 1 && rule.unit === "day";
+}
+
+function dailyHabitBatch(key) {
+  const daily = state.habits.filter(habit => isDailyHabit(habit, key));
+  const scheduled = daily.filter(habit => isHabitScheduled(habit, key));
+  const pending = daily.filter(habit => habitCanComplete(habit, key));
+  const ids = new Set(daily.map(habit => habit.id));
+  const batch = (state.habitBulkCompletions[key] || []).filter(id => ids.has(id));
+  return { scheduled, pending, batch };
+}
+
 function habitCompletionRecords(habit) {
   const events = (habit.completionEvents || []).filter(event => event && Number.isFinite(event.at));
   const dated = new Set(events.map(event => event.date));

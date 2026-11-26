@@ -76,6 +76,14 @@ function setupJournal() {
   journalEl("workspaceJournal").addEventListener("click", () => visit("journal"));
   journalEl("workspaceWeek").addEventListener("click", () => visit("week"));
   journalEl("workspaceReminders").addEventListener("click", () => setStudioTab("permissions"));
+  journalEl("journalReminders").addEventListener("click", () => {
+    toggleStudioDrawer(true);
+    setStudioTab("permissions");
+    journalEl("jrEnabled").focus();
+  });
+  journalEl("jrNativeTest").addEventListener("click", () => {
+    journalEl("jrStatus").textContent = "Allow Windows to open the installed reminder helper if prompted. If no banner appears, check Life Atlas banner settings and Do not disturb.";
+  });
   for (let day = 0; day < 7; day++) {
     const button = document.createElement("button");
     button.type = "button";

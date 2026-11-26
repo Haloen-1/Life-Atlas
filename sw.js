@@ -1,4 +1,4 @@
-const CACHE_NAME = "life-atlas-v20-reminder-destination";
+const CACHE_NAME = "life-atlas-v21-quick-capture";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_FILES = [
   "./app.js",
   "./journal.js",
   "./habits.js",
+  "./quick-capture.js",
   "./controls.js",
   "./controls.css",
   "./area-map.js",
