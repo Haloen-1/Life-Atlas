@@ -1,4 +1,4 @@
-const CACHE_NAME = "life-atlas-v21-quick-capture";
+const CACHE_NAME = "life-atlas-v22-quiet-journal";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -18,11 +18,12 @@ const APP_FILES = [
 self.addEventListener("notificationclick", (event) => {
   if (!event.notification.data?.journal) return;
   event.notification.close();
-  const url = new URL("./index.html#journal", self.registration.scope);
+  const wake = event.notification.data.channel === "wake";
+  const url = new URL("./index.html#" + (wake ? "journal-wake" : "journal-night"), self.registration.scope);
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window" });
     const client = clients.find((item) => item.url.startsWith(self.registration.scope));
-    if (client) { await client.focus(); client.postMessage("open-journal"); }
+    if (client) { await client.focus(); client.postMessage(wake ? "open-journal-wake" : "open-journal"); }
     else await self.clients.openWindow(url.href);
   })());
 });

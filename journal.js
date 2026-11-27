@@ -1,9 +1,52 @@
 /* Journal and reminder UI share the atlas state and its JSON backup. */
 const journalEl = (id) => document.getElementById(id);
 let journalCalendar;
+let journalFocusMode = "";
+let journalReminderChannel = "bedtime";
+const reminderSettingKey = channel => channel === "wake" ? "wakeReminder" : "journalReminder";
+
+function setJournalFocus(mode = "") {
+  journalFocusMode = mode;
+  document.body.classList.toggle("journal-focus", Boolean(mode));
+  document.body.dataset.journalChannel = mode;
+  journalEl("journalQuietHeader").hidden = !mode;
+  journalEl("journalQuietTitle").textContent = mode === "wake" ? "Good morning" : "Evening journal";
+  if (journalCalendar) updateJournalTimeLabels();
+}
+
+function openJournalChannel(channel = "bedtime", fromReminder = true) {
+  toggleStudioDrawer(false);
+  state.settings.visibleSections.time = true;
+  openAppView("time");
+  selectScheduleView("journal");
+  const day = new Date(todayKey() + "T12:00:00");
+  if (channel === "wake") {
+    const bed = state.journalEntries?.[todayKey()]?.bed;
+    const now = new Date(), currentTime = now.getHours() * 60 + now.getMinutes();
+    const bedtime = bed ? Number(bed.slice(0, 2)) * 60 + Number(bed.slice(3)) : Infinity;
+    // A journal written after midnight already belongs to this calendar date.
+    if (!(bedtime < 12 * 60 && bedtime <= currentTime)) day.setDate(day.getDate() - 1);
+  }
+  journalEl("journalDate").value = dateKey(day);
+  const quiet = channel === "wake" || !fromReminder || state.settings.quietJournalReminders !== false;
+  setJournalFocus(quiet ? channel : "");
+  renderJournalEntry();
+  if (channel !== "wake") journalEl("journalBody").focus({preventScroll:true});
+}
+
+function updateJournalTimeLabels() {
+  for (const name of ["Bed", "Wake"]) {
+    const value = journalEl("journal" + name).value;
+    journalEl("journal" + name + "Button").textContent = value ? formatTime(value) : "Set time";
+  }
+  const key = journalEl("journalDate")?.value || todayKey();
+  journalEl("journalQuietDate").textContent = (journalFocusMode === "wake" ? "Night of " : "") +
+    new Date(key + "T12:00").toLocaleDateString(undefined, {weekday:"long", month:"long", day:"numeric"});
+}
 
 function selectScheduleView(view) {
   const journal = view === "journal";
+  if (!journal) setJournalFocus();
   journalEl("weeklyView").hidden = journal;
   journalEl("journalView").hidden = !journal;
   document.querySelectorAll("[data-schedule-view]").forEach((button) => {
@@ -39,6 +82,7 @@ function renderJournalEntry() {
   journalEl("journalSaved").textContent = entry.updatedAt ? "Saved on this device" : "";
   showJournalDuration();
   journalCalendar.sync();
+  updateJournalTimeLabels();
 }
 
 function showJournalDuration() {
@@ -53,11 +97,113 @@ function saveJournalEntry() {
   if (entry.body || entry.bed || entry.wake) state.journalEntries[key] = entry;
   else delete state.journalEntries[key];
   showJournalDuration();
+  updateJournalTimeLabels();
   try { saveState(); journalEl("journalSaved").textContent = "Saved on this device"; }
   catch { journalEl("journalSaved").textContent = "Could not save. Export a backup before closing."; }
 }
 
+function setupJournalTimeWheels() {
+  const popup = document.createElement("div");
+  popup.id = "journalTimePopover";
+  popup.className = "journal-time-popover";
+  popup.setAttribute("popover", "auto");
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-label", "Journal time");
+  popup.innerHTML = '<div class="journal-wheel-heading"><strong id="journalWheelTitle">Went to bed</strong><button type="button" aria-label="Close time picker">&times;</button></div><div class="time-wheel" id="journalTimeWheel"></div><button type="button" class="journal-time-clear">Clear time</button>';
+  document.body.append(popup);
+  const wheel = journalEl("journalTimeWheel");
+  let target, trigger, scrollTimer, scrolling = false;
+  const commit = (part, value) => {
+    if (!target) return;
+    const time = parseTimeValue(target.value || (target.id === "journalBed" ? "22:00" : "07:00"));
+    if (part === "hour") time.hour12 = Number(value);
+    if (part === "minute") time.minute = value;
+    if (part === "period") time.period = value;
+    target.value = toTimeValue(time.hour12, time.minute, time.period);
+    syncTimeWheel(wheel, target.value, {center:false});
+    wheel.querySelectorAll("[data-value]").forEach(button => button.setAttribute("aria-pressed", String(button.classList.contains("active"))));
+    target.dispatchEvent(new Event("input", {bubbles:true}));
+  };
+  const position = () => {
+    if (!trigger || !popup.matches(":popover-open")) return;
+    const rect = trigger.getBoundingClientRect();
+    popup.style.left = Math.max(12, Math.min(rect.left, innerWidth - popup.offsetWidth - 12)) + "px";
+    popup.style.top = Math.max(12, Math.min(rect.bottom + 8, innerHeight - popup.offsetHeight - 12)) + "px";
+  };
+  for (const name of ["Bed", "Wake"]) {
+    const button = journalEl("journal" + name + "Button");
+    button.setAttribute("aria-controls", popup.id);
+    button.addEventListener("click", () => {
+      if (popup.matches(":popover-open") && trigger === button) { popup.hidePopover(); return; }
+      if (popup.matches(":popover-open")) popup.hidePopover();
+      target = journalEl("journal" + name); trigger = button; scrolling = false; clearTimeout(scrollTimer);
+      journalEl("journalWheelTitle").textContent = name === "Bed" ? "Went to bed" : "Woke up";
+      renderTimeWheel(wheel, target.value || (name === "Bed" ? "22:00" : "07:00"));
+      popup.showPopover(); position();
+      requestAnimationFrame(() => {
+        wheel.querySelectorAll("[data-time-part]").forEach(column => {
+          column.style.position = "relative";
+          column.setAttribute("role", "group");
+          column.setAttribute("aria-label", column.dataset.timePart);
+        });
+        syncTimeWheel(wheel, target.value || (name === "Bed" ? "22:00" : "07:00"));
+        wheel.querySelectorAll("[data-value]").forEach(el => el.setAttribute("aria-pressed", String(el.classList.contains("active"))));
+      });
+    });
+  }
+  wheel.addEventListener("click", event => {
+    const button = event.target.closest("[data-value]");
+    if (!button) return;
+    scrolling = false; clearTimeout(scrollTimer);
+    preserveTimeWheelScroll(wheel, () => commit(button.closest("[data-time-part]").dataset.timePart, button.dataset.value));
+  });
+  wheel.addEventListener("wheel", () => { scrolling = true; }, {passive:true});
+  wheel.addEventListener("touchmove", () => { scrolling = true; }, {passive:true});
+  wheel.addEventListener("scroll", event => {
+    const column = event.target.closest("[data-time-part]");
+    if (!scrolling || !column) return;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      if (!scrolling || !popup.matches(":popover-open")) return;
+      const bounds = column.getBoundingClientRect(), center = bounds.top + bounds.height / 2;
+      const nearest = [...column.querySelectorAll("button")].reduce((best, button) => {
+        const rect = button.getBoundingClientRect(), distance = Math.abs(rect.top + rect.height / 2 - center);
+        return !best || distance < best.distance ? {button,distance} : best;
+      }, null);
+      if (nearest) commit(column.dataset.timePart, nearest.button.dataset.value);
+      scrolling = false;
+    }, 180);
+  }, true);
+  popup.querySelector(".journal-wheel-heading button").onclick = () => { popup.hidePopover(); trigger?.focus(); };
+  popup.querySelector(".journal-time-clear").onclick = () => {
+    clearTimeout(scrollTimer); scrolling = false;
+    target.value = ""; target.dispatchEvent(new Event("input", {bubbles:true})); popup.hidePopover(); trigger?.focus();
+  };
+  popup.addEventListener("toggle", event => {
+    if (event.newState === "closed") { scrolling = false; clearTimeout(scrollTimer); }
+  });
+  window.addEventListener("resize", position);
+}
+
 function setupJournal() {
+  setupJournalTimeWheels();
+  const quietToggle = journalEl("quietJournalReminders");
+  quietToggle.checked = state.settings.quietJournalReminders !== false;
+  quietToggle.addEventListener("change", () => { state.settings.quietJournalReminders = quietToggle.checked; saveState(); });
+  journalEl("journalFullApp").addEventListener("click", () => {
+    setJournalFocus();
+    history.replaceState(null, "", location.pathname + location.search + "#journal");
+    journalEl("journalBody").focus({preventScroll:true});
+  });
+  journalEl("workspaceQuietJournal").addEventListener("click", () => openJournalChannel("bedtime", false));
+  journalEl("journalReminderChannels").addEventListener("click", event => {
+    const channel = event.target.closest("[data-reminder-channel]")?.dataset.reminderChannel;
+    if (!channel || channel === journalReminderChannel) return;
+    // Keep each channel's unfinished form edits while switching tabs.
+    reminderFormDrafts[journalReminderChannel] = readReminderForm();
+    journalReminderChannel = channel;
+    renderReminderSettings();
+  });
   journalEl("defaultBlockMinutes").addEventListener("change", () => { state.settings.blockMinutes = Number(journalEl("defaultBlockMinutes").value); saveState(); });
   selectScheduleView("week");
   journalEl("scheduleViews").addEventListener("click", (event) => {
@@ -67,6 +213,7 @@ function setupJournal() {
   for (const id of ["journalBody", "journalBed", "journalWake"]) journalEl(id).addEventListener("input", saveJournalEntry);
   journalEl("journalTrends").addEventListener("click", openSleepTrendModal);
   const visit = (view) => {
+    setJournalFocus();
     toggleStudioDrawer(false);
     state.settings.visibleSections.time = true;
     openAppView("time");
@@ -106,13 +253,20 @@ function setupJournal() {
   popup.innerHTML = '<img src="icon.svg" alt="" width="40" height="40"><div><strong>Life Atlas</strong><p id="journalReminderMessage">A moment for your journal.</p><button class="ghost-button compact" type="button" id="journalReminderOpen">Open journal</button></div><button type="button" class="journal-reminder-close" id="journalReminderDismiss" aria-label="Dismiss journal reminder">&#215;</button>';
   document.body.append(popup);
   journalEl("journalReminderDismiss").addEventListener("click", () => { popup.hidden = true; });
-  journalEl("journalReminderOpen").addEventListener("click", () => { popup.hidden = true; visit("journal"); });
+  journalEl("journalReminderOpen").addEventListener("click", () => { popup.hidden = true; openJournalChannel(popup.dataset.channel || "bedtime"); });
   setInterval(checkJournalReminder, 15000);
   window.addEventListener("focus", checkJournalReminder);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkJournalReminder(); });
-  const openFromNotification = () => { if (location.hash === "#journal") visit("journal"); };
+  const openFromNotification = () => {
+    if (location.hash === "#journal") visit("journal");
+    if (location.hash === "#journal-night") openJournalChannel("bedtime");
+    if (location.hash === "#journal-wake") openJournalChannel("wake");
+  };
   window.addEventListener("hashchange", openFromNotification);
-  navigator.serviceWorker?.addEventListener("message", (event) => { if (event.data === "open-journal") visit("journal"); });
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (event.data === "open-journal") openJournalChannel("bedtime");
+    if (event.data === "open-journal-wake") openJournalChannel("wake");
+  });
   openFromNotification();
   checkJournalReminder();
 }
@@ -153,12 +307,16 @@ function bindBlockSelection(lane, range) {
   };
 }
 
-function reminderDefaults() {
-  return { enabled: false, inApp: true, catchUp: true, openTarget: location.protocol === "file:" ? "laptop" : "website", time: "20:30", frequency: "day", interval: 1, days: [new Date().getDay()], start: todayKey(), end: "" };
+function reminderDefaults(channel = "bedtime") {
+  return { enabled: false, inApp: true, catchUp: channel !== "wake", openTarget: location.protocol === "file:" ? "laptop" : "website", time: channel === "wake" ? "07:00" : "21:00", frequency: "day", interval: 1, days: [0,1,2,3,4,5,6], start: todayKey(), end: "" };
 }
 
+const reminderFormDrafts = {};
 function renderReminderSettings() {
-  const r = { ...reminderDefaults(), ...state.settings.journalReminder };
+  const r = { ...reminderDefaults(journalReminderChannel), ...state.settings[reminderSettingKey(journalReminderChannel)], ...reminderFormDrafts[journalReminderChannel] };
+  journalEl("journalReminderChannels").querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.reminderChannel === journalReminderChannel)));
+  journalEl("jrEnabledLabel").textContent = journalReminderChannel === "wake" ? "Wake-up reminder" : "Bedtime reminder";
+  journalEl("jrNativeTest").href = journalReminderChannel === "wake" ? "lifeatlas-wake-test:send" : "lifeatlas-reminder-test:send";
   journalEl("jrEnabled").checked = r.enabled;
   journalEl("jrInApp").checked = r.inApp !== false;
   journalEl("jrCatchUp").checked = r.catchUp !== false;
@@ -187,6 +345,7 @@ function readReminderForm() {
 
 async function saveJournalReminder(event) {
   event.preventDefault();
+  const channel = journalReminderChannel;
   const r = readReminderForm();
   if (!r) return;
   let blocked = false;
@@ -196,7 +355,8 @@ async function saveJournalReminder(event) {
       blocked = !permission || (permission === "default" ? await Notification.requestPermission() : permission) !== "granted";
     } catch { blocked = true; }
   }
-  state.settings.journalReminder = r;
+  state.settings[reminderSettingKey(channel)] = r;
+  delete reminderFormDrafts[channel];
   saveState(); renderReminderSettings();
   journalEl("jrStatus").textContent = blocked ? "Schedule saved. Desktop permission is blocked; in-app reminders are still enabled if selected." : r.enabled ? "Reminder saved. Browser reminders require Life Atlas to be open; use a Windows or calendar reminder when closed." : "Schedule saved. Reminders are off.";
   checkJournalReminder();
@@ -214,9 +374,11 @@ function reminderMatches(r, date) {
 }
 
 let journalNotifying = false;
-function showJournalReminderPopup(test = false) {
+function showJournalReminderPopup(test = false, channel = "bedtime") {
   const popup = journalEl("journalReminderPopup");
-  journalEl("journalReminderMessage").textContent = test ? "Your reminder preview." : "A moment for your journal.";
+  popup.dataset.channel = channel;
+  journalEl("journalReminderMessage").textContent = channel === "wake" ? "Good morning. When did you wake up?" : test ? "Your reminder preview." : "A moment for your journal.";
+  journalEl("journalReminderOpen").textContent = channel === "wake" ? "Log wake-up time" : "Open journal";
   popup.hidden = false;
   if (state.settings.gentleMotion !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     popup.getAnimations().forEach(animation => animation.cancel());
@@ -225,18 +387,19 @@ function showJournalReminderPopup(test = false) {
   }
 }
 
-async function deliverJournalReminder(r, test = false) {
+async function deliverJournalReminder(r, test = false, channel = "bedtime") {
   let visible = false, desktop = false;
-  if (r.inApp !== false && !document.hidden) { showJournalReminderPopup(test); visible = true; }
+  if (r.inApp !== false && !document.hidden) { showJournalReminderPopup(test, channel); visible = true; }
   if (window.Notification?.permission === "granted") {
-    const options = {body:test ? "Your journal reminder is ready." : "A moment for your journal.",tag:test ? "life-atlas-journal-test" : "life-atlas-journal",
-      icon:"icon.svg",data:{journal:true}};
+    const title = channel === "wake" ? "Life Atlas Morning" : "Life Atlas Journal";
+    const options = {body:channel === "wake" ? "Good morning. When did you wake up?" : test ? "Your journal reminder is ready." : "A moment for your journal.",tag:"life-atlas-" + channel + (test ? "-test" : ""),
+      icon:"icon.svg",data:{journal:true,channel}};
     try {
       const reg = location.protocol !== "file:" && await navigator.serviceWorker?.getRegistration();
-      if (reg?.active) await reg.showNotification("Life Atlas Journal",options);
+      if (reg?.active) await reg.showNotification(title,options);
       else {
-        const alert = new Notification("Life Atlas Journal",options);
-        alert.onclick = () => { window.focus(); openAppView("time"); selectScheduleView("journal"); alert.close(); };
+        const alert = new Notification(title,options);
+        alert.onclick = () => { window.focus(); openJournalChannel(channel); alert.close(); };
       }
       desktop = true;
     } catch {
@@ -251,7 +414,7 @@ async function testJournalReminder() {
   button.disabled = true;
   try {
     try { if (window.Notification?.permission === "default") await Notification.requestPermission(); } catch {}
-    const result = await deliverJournalReminder({inApp:journalEl("jrInApp").checked},true);
+    const result = await deliverJournalReminder({inApp:journalEl("jrInApp").checked},true,journalReminderChannel);
     journalEl("jrStatus").textContent = result.desktop
       ? "Test sent to Windows. If no banner appears, check Windows Notifications and Do not disturb."
       : result.visible ? "In-app test shown. Desktop alerts need browser and Windows permission."
@@ -262,18 +425,24 @@ async function testJournalReminder() {
 
 async function checkJournalReminder(now = new Date()) {
   if (!(now instanceof Date)) now = new Date();
-  const r = state.settings.journalReminder;
-  if (!r?.enabled || journalNotifying) return;
-  const date = dateKey(now), due = new Date(date + "T" + r.time);
-  if (!reminderMatches(r, date) || now < due || r.catchUp === false && now - due >= 60000) return;
-  const slot = date + "T" + r.time, key = STORAGE_KEY + "-journal-delivered";
-  if (localStorage.getItem(key) === slot) return;
+  if (journalNotifying) return;
   journalNotifying = true;
   try {
-    const result = await deliverJournalReminder(r);
+    for (const channel of ["bedtime", "wake"]) await checkReminderChannel(now, channel);
+  } finally { journalNotifying = false; }
+}
+
+async function checkReminderChannel(now, channel) {
+  const r = state.settings[reminderSettingKey(channel)];
+  if (!r?.enabled) return;
+  const date = dateKey(now), due = new Date(date + "T" + r.time);
+  if (!reminderMatches(r, date) || now < due || r.catchUp === false && now - due >= 60000) return;
+  const slot = date + "T" + r.time, key = STORAGE_KEY + (channel === "wake" ? "-wake-delivered" : "-journal-delivered");
+  if (localStorage.getItem(key) === slot) return;
+  try {
+    const result = await deliverJournalReminder(r, false, channel);
     if (result.visible || result.desktop) localStorage.setItem(key, slot);
   } catch { journalEl("jrStatus").textContent = "Desktop delivery failed. Check Windows and site notification permissions."; }
-  finally { journalNotifying = false; }
 }
 
 function exportJournalReminder() {
@@ -292,17 +461,20 @@ function exportJournalReminder() {
   const lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Life Atlas//Journal//EN","BEGIN:VEVENT","UID:journal-" + createId() + "@lifeatlas",
     "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g,"").split(".")[0] + "Z","DTSTART:" + dateKey(first).replaceAll("-","") + "T" + r.time.replace(":","") + "00",
     "DURATION:PT5M","SUMMARY:Life Atlas Journal","RRULE:" + rule,"BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:PT0M","DESCRIPTION:Journal reminder","END:VALARM","END:VEVENT","END:VCALENDAR",""];
-  downloadTextFile("life-atlas-journal-reminder.ics", lines.join("\r\n"), "text/calendar");
+  const calendar = lines.join("\r\n");
+  downloadTextFile("life-atlas-" + journalReminderChannel + "-reminder.ics", journalReminderChannel === "wake" ? calendar.replaceAll("Life Atlas Journal", "Life Atlas Wake-up").replace("DESCRIPTION:Journal reminder", "DESCRIPTION:Wake-up reminder") : calendar, "text/calendar");
 }
 
 function exportWindowsJournalReminder() {
-  const reminder = readReminderForm();
-  if (!reminder) return;
+  const selected = readReminderForm();
+  if (!selected) return;
+  const reminder = journalReminderChannel === "bedtime" ? selected : { ...reminderDefaults(), ...state.settings.journalReminder };
+  const wakeReminder = journalReminderChannel === "wake" ? selected : { ...reminderDefaults("wake"), ...state.settings.wakeReminder };
   const url = new URL(reminder.openTarget === "website" && location.protocol !== "https:" ? "https://lifeatlas.uk/" : location.href);
-  url.hash = "journal";
+  url.hash = "journal-night";
   url.search = "";
   downloadTextFile("life-atlas-windows-reminder.json", JSON.stringify({
-    app:"Life Atlas",version:1,url:url.href,reminder
+    app:"Life Atlas",version:1,url:url.href,reminder,wakeReminder
   },null,2),"application/json");
   journalEl("jrStatus").textContent = "Windows schedule exported. Open Windows setup and select this file to install or update closed-app alerts.";
 }

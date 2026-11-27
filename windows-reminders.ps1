@@ -1,6 +1,6 @@
 param(
     [switch]$Install, [switch]$Run, [switch]$Test, [switch]$OpenJournal,
-    [switch]$Remove, [switch]$ValidateOnly, [string]$ConfigPath
+    [switch]$Remove, [switch]$ValidateOnly, [string]$ConfigPath, [switch]$Wake
 )
 $ErrorActionPreference = 'Stop'
 $homeDir = Join-Path $env:LOCALAPPDATA 'Life Atlas Reminders'
@@ -13,7 +13,9 @@ $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Life A
 function Read-ReminderConfig([string]$Path) {
     $c = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
     if ($c.app -ne 'Life Atlas' -or $c.version -ne 1 -or !$c.reminder) { throw 'Choose an exported Life Atlas Windows schedule.' }
-    $r = $c.reminder
+    $rules = @($c.reminder)
+    if ($c.wakeReminder) { $rules += $c.wakeReminder }
+    foreach ($r in $rules) {
     if ($r.openTarget -and $r.openTarget -notin @('laptop','website')) { throw 'Choose laptop app or website for the notification destination.' }
     if ($r.time -notmatch '^([01]\d|2[0-3]):[0-5]\d$' -or
         $r.frequency -notin @('day','week','month','year') -or
@@ -25,6 +27,7 @@ function Read-ReminderConfig([string]$Path) {
     }
     if ($r.frequency -eq 'week' -and @($r.days).Count -eq 0) { throw 'Choose reminder weekdays.' }
     foreach ($day in $r.days) { if ($day -lt 0 -or $day -gt 6 -or [int]$day -ne $day) { throw 'Invalid weekday.' } }
+    }
     $url = [uri]$c.url
     if (!$url.IsAbsoluteUri -or $url.Scheme -notin @('https','file') -or $url.UserInfo) { throw 'Only an HTTPS website or local Life Atlas page can be opened.' }
     if ($url.IsFile -and ([IO.Path]::GetFileName($url.LocalPath) -ne 'index.html' -or $url.IsUnc)) { throw 'Choose the local Life Atlas index.html page.' }
@@ -57,6 +60,12 @@ function Resolve-JournalUrl($Config) {
     throw 'Life Atlas laptop app was not found. Export from the local app, or select Website in Workspace > Permissions.'
 }
 
+function Get-JournalLaunchUrl($Config, [bool]$IsWake) {
+    $builder = [UriBuilder](Resolve-JournalUrl $Config)
+    $builder.Fragment = if ($IsWake) { 'journal-wake' } else { 'journal-night' }
+    return $builder.Uri.AbsoluteUri
+}
+
 function Test-ReminderDay($Reminder, [datetime]$Day) {
     $first = [datetime]::ParseExact($Reminder.start,'yyyy-MM-dd',[cultureinfo]::InvariantCulture)
     $key = $Day.ToString('yyyy-MM-dd')
@@ -81,15 +90,17 @@ function Show-JournalToast([bool]$IsTest) {
     [void][Windows.UI.Notifications.NotificationSetting,Windows.UI.Notifications,ContentType=WindowsRuntime]
     [void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
     $image = [Security.SecurityElement]::Escape(([uri](Join-Path $homeDir 'life-atlas.png')).AbsoluteUri)
-    $body = if ($IsTest) { 'Your journal reminder is ready.' } else { 'A moment for your journal.' }
+    $body = if ($Wake) { 'Good morning. When did you wake up?' } elseif ($IsTest) { 'Your journal reminder is ready.' } else { 'A moment for your journal.' }
+    $launch = if ($Wake) { 'lifeatlas-wake:open' } else { 'lifeatlas-journal:open' }
+    $actionText = if ($Wake) { 'Log wake-up time' } else { 'Open journal' }
     $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
     $xml.LoadXml(@"
-<toast activationType="protocol" launch="lifeatlas-journal:open">
+<toast activationType="protocol" launch="$launch">
   <visual><binding template="ToastGeneric">
     <image placement="appLogoOverride" src="$image" hint-crop="circle"/>
     <text>Life Atlas</text><text>$body</text>
   </binding></visual>
-  <actions><action content="Open journal" activationType="protocol" arguments="lifeatlas-journal:open"/></actions>
+  <actions><action content="$actionText" activationType="protocol" arguments="$launch"/></actions>
   <audio src="ms-winsoundevent:Notification.Default"/>
 </toast>
 "@)
@@ -97,7 +108,7 @@ function Show-JournalToast([bool]$IsTest) {
     $permission = $notifier.Setting
     if ($null -ne $permission -and $permission.ToString() -ne 'Enabled') { throw "Windows notification permission: $permission" }
     $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
-    $toast.Tag = if ($IsTest) { 'test' } else { 'journal' }
+    $toast.Tag = if ($Wake) { if ($IsTest) { 'wake-test' } else { 'wake' } } elseif ($IsTest) { 'test' } else { 'journal' }
     $toast.Group = 'LifeAtlas'
     $toast.ExpirationTime = [DateTimeOffset]::Now.AddHours(12)
     $notifier.Show($toast)
@@ -112,8 +123,11 @@ if ($ValidateOnly) {
 }
 if ($Remove) {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName 'Life Atlas Wake Reminder' -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-journal' -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-reminder-test' -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-wake' -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath 'HKCU:\Software\Classes\lifeatlas-wake-test' -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath ('HKCU:\Software\Classes\AppUserModelId\'+$appId) -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
     Write-Output 'Windows reminders removed. Your Life Atlas data is unchanged.'
@@ -130,6 +144,10 @@ try {
             $ConfigPath = $picker.FileName
         }
         $c = Read-ReminderConfig $ConfigPath
+        if (!$c.wakeReminder -and (Test-Path -LiteralPath $configFile)) {
+            $previous = Read-ReminderConfig $configFile
+            if ($previous.wakeReminder) { $c | Add-Member -NotePropertyName wakeReminder -NotePropertyValue $previous.wakeReminder -Force }
+        }
         $c.url = Resolve-JournalUrl $c
         New-Item -ItemType Directory -Path $homeDir -Force | Out-Null
         foreach ($name in @('windows-reminders.ps1','windows-toast.cs','life-atlas.png','life-atlas.ico')) {
@@ -159,6 +177,13 @@ try {
         New-ItemProperty -Path $testProtocol -Name 'URL Protocol' -Value '' -Force | Out-Null
         $testArgs = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Test' -f $worker
         Set-Item -Path ($testProtocol+'\shell\open\command') -Value ('"'+$powershell+'" '+$testArgs)
+        foreach ($entry in @(@('lifeatlas-wake', $openArgs), @('lifeatlas-wake-test', $testArgs))) {
+            $wakeProtocol = 'HKCU:\Software\Classes\' + $entry[0]
+            New-Item -Path ($wakeProtocol+'\shell\open\command') -Force | Out-Null
+            Set-Item -Path $wakeProtocol -Value 'URL:Life Atlas wake-up reminder'
+            New-ItemProperty -Path $wakeProtocol -Name 'URL Protocol' -Value '' -Force | Out-Null
+            Set-Item -Path ($wakeProtocol+'\shell\open\command') -Value ('"'+$powershell+'" '+$entry[1]+' -Wake')
+        }
         $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Run' -f $worker)
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $triggers = @(New-ScheduledTaskTrigger -Daily -At $c.reminder.time; New-ScheduledTaskTrigger -AtLogOn -User $user)
@@ -167,12 +192,19 @@ try {
         Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Description 'Life Atlas journal reminder, even when the app is closed.' -Force | Out-Null
         if (!$c.reminder.enabled) { Disable-ScheduledTask -TaskName $taskName | Out-Null }
         else { Enable-ScheduledTask -TaskName $taskName | Out-Null }
+        if ($c.wakeReminder) {
+            $wakeAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Run -Wake' -f $worker)
+            $wakeTriggers = @(New-ScheduledTaskTrigger -Daily -At $c.wakeReminder.time; New-ScheduledTaskTrigger -AtLogOn -User $user)
+            Register-ScheduledTask -TaskName 'Life Atlas Wake Reminder' -Action $wakeAction -Trigger $wakeTriggers -Principal $principal -Settings $settings -Description 'Life Atlas wake-up time reminder.' -Force | Out-Null
+            if (!$c.wakeReminder.enabled) { Disable-ScheduledTask -TaskName 'Life Atlas Wake Reminder' | Out-Null }
+        }
         Write-Output 'Windows reminder installed. Use -Test to send a test; -Remove uninstalls it.'
         exit 0
     }
     $c = Read-ReminderConfig $configFile
+    if ($Wake -and $c.wakeReminder) { $c.reminder = $c.wakeReminder }
     if ($OpenJournal) {
-        $c.url = Resolve-JournalUrl $c
+        $c.url = Get-JournalLaunchUrl $c ([bool]$Wake)
         $browser = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:LocalAppData\Google\Chrome\Application\chrome.exe",
             "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         if ($browser) { Start-Process -FilePath $browser -ArgumentList ('--app="'+$c.url+'"') }
@@ -180,13 +212,14 @@ try {
         exit 0
     }
     if ($Test) { Show-JournalToast $true; Write-Output 'Test submitted to Windows.'; exit 0 }
+    if ($Wake -and !$c.wakeReminder) { exit 0 }
     if (!$Run -or !$c.reminder.enabled) { exit 0 }
     $now = Get-Date
     if (!(Test-ReminderDay $c.reminder $now)) { exit 0 }
     $due = [datetime]::ParseExact(($now.ToString('yyyy-MM-dd')+' '+$c.reminder.time),'yyyy-MM-dd HH:mm',[cultureinfo]::InvariantCulture)
     if ($now -lt $due -or ($c.reminder.catchUp -eq $false -and ($now-$due).TotalMinutes -ge 1)) { exit 0 }
     $slot = $due.ToString('yyyy-MM-ddTHH:mm')
-    $sent = Join-Path $homeDir 'last-delivered.txt'
+    $sent = Join-Path $homeDir $(if ($Wake) { 'last-wake-delivered.txt' } else { 'last-delivered.txt' })
     if ((Test-Path -LiteralPath $sent) -and (Get-Content -LiteralPath $sent -Raw).Trim() -eq $slot) { exit 0 }
     Show-JournalToast $false
     Set-Content -LiteralPath $sent -Value $slot -Encoding ASCII

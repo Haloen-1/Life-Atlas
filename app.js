@@ -28,7 +28,7 @@ const OPTIONAL_SECTIONS = [
   { id: "time", label: "Schedule" },
   { id: "habits", label: "Habits" },
   { id: "finance", label: "Money" },
-  { id: "exams", label: "Future tests" }
+  { id: "exams", label: "Tests" }
 ];
 
 const defaultState = {
@@ -1489,6 +1489,7 @@ function selectTopic(topicId, remember = true, options = {}) {
 }
 
 function openAppView(appView) {
+  if (journalFocusMode) setJournalFocus();
   if (!appView || appView === state.appView) return;
   pushHistory();
   state.appView = appView;
@@ -2810,7 +2811,7 @@ function titleForAppView(appView) {
     finance: "Money",
     time: "Schedule",
     habits: "Habit Tracker",
-    exams: "Future tests"
+    exams: "Tests"
   }[appView] || "Life";
 }
 
