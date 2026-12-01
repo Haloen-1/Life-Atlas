@@ -271,7 +271,7 @@
               </header>
               <div class="journal-heading"><div><p class="eyebrow">Daily entry</p><h3>Journal</h3></div><div class="journal-tools"><button type="button" id="journalReminders" class="ghost-button">Reminders</button><button type="button" id="journalTrends" class="ghost-button">Sleep trends</button></div></div>
               <div id="journalDateControl"></div>
-              <textarea id="journalBody" aria-label="Journal entry" placeholder="What stayed with you today?"></textarea>
+              <textarea id="journalBody" aria-label="Journal entry" placeholder="What stuck with you today?"></textarea>
               <div class="journal-sleep">
                 <div class="journal-time-field" data-journal-time="bed"><span>Went to bed</span><input id="journalBed" type="time" hidden /><button type="button" id="journalBedButton" aria-label="Went to bed time" aria-haspopup="dialog">Set time</button></div>
                 <div class="journal-time-field" data-journal-time="wake"><span>Woke up</span><input id="journalWake" type="time" hidden /><button type="button" id="journalWakeButton" aria-label="Woke up time" aria-haspopup="dialog">Set time</button></div><span id="journalDuration"></span>
@@ -613,6 +613,10 @@
         <label class="studio-setting-row">
           <span><strong>Quiet journal from reminders</strong></span>
           <input id="quietJournalReminders" type="checkbox" checked />
+        </label>
+        <label class="studio-setting-row">
+          <span><strong>Daily journal prompts</strong><small>Off keeps "What stuck with you today?"</small></span>
+          <input id="rotatingJournalPrompts" type="checkbox" checked />
         </label>
         <label class="studio-setting-row">
           <span><strong>Color mood</strong><small>Choose the atmosphere for your atlas.</small></span>

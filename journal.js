@@ -3,6 +3,26 @@ const journalEl = (id) => document.getElementById(id);
 let journalCalendar;
 let journalFocusMode = "";
 let journalReminderChannel = "bedtime";
+const journalPrompts = [
+  "What stuck with you today?",
+  "What small moment would you like to remember?",
+  "What felt a little easier today?",
+  "What surprised you today?",
+  "What have you been turning over in your mind?",
+  "When did you feel most like yourself today?",
+  "What made you pause today?",
+  "What would you like to leave on this page tonight?",
+  "What did you notice that you might usually miss?",
+  "What felt worth your time today?",
+  "What would you tell a friend about today?",
+  "What are you curious about right now?"
+];
+function updateJournalPrompt() {
+  const key = journalEl("journalDate")?.value || todayKey();
+  const day = Math.floor(Date.parse(key + "T12:00:00Z") / 86400000);
+  journalEl("journalBody").placeholder = state.settings.rotatingJournalPrompts === false
+    ? journalPrompts[0] : journalPrompts[((day % journalPrompts.length) + journalPrompts.length) % journalPrompts.length];
+}
 const reminderSettingKey = channel => channel === "wake" ? "wakeReminder" : "journalReminder";
 
 function setJournalFocus(mode = "") {
@@ -74,6 +94,7 @@ function selectScheduleView(view) {
 }
 
 function renderJournalEntry() {
+  updateJournalPrompt();
   const key = journalEl("journalDate").value;
   const entry = state.journalEntries?.[key] || {};
   journalEl("journalBody").value = entry.body || "";
@@ -187,6 +208,13 @@ function setupJournalTimeWheels() {
 
 function setupJournal() {
   setupJournalTimeWheels();
+  const promptsToggle = journalEl("rotatingJournalPrompts");
+  promptsToggle.checked = state.settings.rotatingJournalPrompts !== false;
+  promptsToggle.addEventListener("change", () => {
+    state.settings.rotatingJournalPrompts = promptsToggle.checked;
+    saveState();
+    updateJournalPrompt();
+  });
   const quietToggle = journalEl("quietJournalReminders");
   quietToggle.checked = state.settings.quietJournalReminders !== false;
   quietToggle.addEventListener("change", () => { state.settings.quietJournalReminders = quietToggle.checked; saveState(); });

@@ -109,9 +109,9 @@ body[data-app-view="time"] .topbar { margin-bottom: 12px; }
 body:not(.reduced-motion) .journal-time-popover:popover-open { animation: atlas-menu-in 160ms ease-out; }
 
 body.journal-focus {
-  --paper: #17241f; --panel: #1b2a24; --ink: #e0e7e2; --muted: #a3b4a9;
-  --line: #34483e; --soft: #243a2e; --green-dark: #c4dbc6; --green: #8fae96;
-  background: var(--paper); color: var(--ink); color-scheme: dark;
+  --paper: #edf0ef; --panel: #f5f6f5; --ink: #303c37; --muted: #64716a;
+  --line: #c8d2cc; --soft: #e0e8e2; --green-dark: #405d4c; --green: #65816e;
+  background: var(--paper); color: var(--ink); color-scheme: light;
 }
 body.journal-focus .app-shell { display: block; }
 body.journal-focus .sidebar,
@@ -140,7 +140,7 @@ body.journal-focus #journalBody {
   border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
   color: var(--ink); font-size: 18px; line-height: 1.9; box-shadow: none; outline: none;
 }
-body.journal-focus #journalBody::placeholder { color: #7d9486; opacity: 1; }
+body.journal-focus #journalBody::placeholder { color: #6b786f; opacity: 1; }
 body.journal-focus #journalBody:focus-visible { border-bottom-color: var(--green); }
 body.journal-focus .journal-sleep { justify-content: flex-end; }
 body.journal-focus #journalSaved { text-align: right; min-height: 1.2em; }
