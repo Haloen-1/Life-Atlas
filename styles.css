@@ -966,7 +966,7 @@ textarea:focus-visible,
   *, *::before, *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -2241,7 +2241,8 @@ textarea {
   --range-soft: rgba(138, 111, 159, 0.18);
   --range-strong: rgba(138, 111, 159, 0.72);
   --range-border: rgba(138, 111, 159, 0.35);
-  background: linear-gradient(90deg, rgba(255, 253, 247, 0.55), var(--range-soft));
+  --range-image: linear-gradient(90deg, rgba(255, 253, 247, 0.55), var(--range-soft));
+  background: var(--range-image);
   border-color: var(--range-border);
 }
 
@@ -3295,7 +3296,7 @@ textarea {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
   scroll-behavior: auto !important;
-  transition-duration: 1ms !important;
+  transition-duration: 0s !important;
 }
 
 .studio-launcher {
@@ -4014,4 +4015,63 @@ body[data-theme="night"] .map-node-body {
   .map-hint {
     margin-left: 0;
   }
+}
+
+/* Tint the surface without dimming text, replacing shadows or covering focus rings. */
+@property --atlas-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@media (hover: hover) {
+  body.hover-shading {
+    --hover-color: rgb(24 36 30 / 8%);
+  }
+
+  body.hover-shading[data-theme="night"]:not(.journal-focus) {
+    --hover-color: rgb(229 242 234 / 10%);
+  }
+
+  /* Calendar paper and the primary accent stay light in the night theme. */
+  .hover-shading[data-theme="night"] :is(.calendar-cell, .primary-button) {
+    --hover-color: rgb(24 36 30 / 9%);
+  }
+
+  .hover-shading :is(button, a.ghost-button, [role="button"]:not(.map-node)):not(:disabled, [aria-disabled="true"]) {
+    --button-art: none;
+    /* Component background shorthands still supply their own state colors. */
+    background-image: linear-gradient(var(--atlas-tint), var(--atlas-tint)), var(--button-art) !important;
+
+    &.calendar-cell.range-day { --button-art: var(--range-image); }
+    &:hover:not(:has(:is(button, [role="button"]):hover)) { --atlas-tint: var(--hover-color); }
+  }
+
+  .hover-shading .map-node:hover .map-node-body {
+    fill: color-mix(in srgb, var(--soft), var(--ink) 8%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduced-motion) :is(button, a.ghost-button, [role="button"]:not(.map-node)) {
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+    /* Include the tint even on controls with their own transition shorthand. */
+    transition-property: --atlas-tint, background-color, color, border-color, box-shadow, opacity, transform, scale !important;
+  }
+
+  body:not(.reduced-motion) :is(button, a.ghost-button):active:not(:disabled, [aria-disabled="true"], .workspace-resize, .event-range-edge, .subject-tab, .weekday-picker button, .time-block-repeat-days button) {
+    scale: 0.985;
+    transition-duration: 90ms;
+  }
+
+  /* Fade in on launch and dialog entry. View navigation has its own transition. */
+  body:not(.reduced-motion) :is(.app-shell, .modal-backdrop:not(#folderModal) .modal, .habit-delete-dialog[open]) {
+    animation: atlas-reveal 180ms ease-out;
+  }
+}
+
+@keyframes atlas-reveal {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
 }

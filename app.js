@@ -64,6 +64,7 @@ const defaultState = {
   settings: {
     theme: "sage",
     gentleMotion: true,
+    hoverShading: true,
     mapShowNotes: true,
     mapOrientation: "horizontal",
     areaTabOrder: ["topics", "homework", "notes"],
@@ -285,6 +286,7 @@ const els = {
   appThemeSelect: document.querySelector("#appThemeSelect"),
   areaTabOrderSelect: document.querySelector("#areaTabOrderSelect"),
   sectionVisibility: document.querySelector("#sectionVisibility"),
+  hoverShadingToggle: document.querySelector("#hoverShadingToggle"),
   motionToggle: document.querySelector("#motionToggle"),
   habitDeleteDialog: document.querySelector("#habitDeleteDialog"),
   habitDeleteNameRequired: document.querySelector("#habitDeleteNameRequired"),
@@ -574,6 +576,11 @@ document.querySelector("#habitDayShortcuts").addEventListener("change", (event) 
 els.habitDeleteName.addEventListener("input", syncHabitDeleteConfirmation);
 document.querySelector("#cancelHabitDelete").addEventListener("click", () => els.habitDeleteDialog.close());
 els.confirmHabitDelete.addEventListener("click", confirmHabitDeletion);
+els.hoverShadingToggle.addEventListener("change", () => {
+  state.settings.hoverShading = els.hoverShadingToggle.checked;
+  saveState();
+  applyAppSettings();
+});
 els.motionToggle.addEventListener("change", () => {
   state.settings.gentleMotion = els.motionToggle.checked;
   saveState();
@@ -714,6 +721,8 @@ function applyAppSettings() {
   els.areaTabOrderSelect.value = tabOrder.join(",");
   tabOrder.forEach((view) => els.subjectTabs.append(els.subjectTabs.querySelector(`[data-view="${view}"]`)));
   applyTopicsPlacement();
+  els.hoverShadingToggle.checked = settings.hoverShading !== false;
+  document.body.classList.toggle("hover-shading", els.hoverShadingToggle.checked);
   els.motionToggle.checked = settings.gentleMotion !== false;
   journalEl("defaultBlockMinutes").value = String(settings.blockMinutes || 60);
   els.habitDeleteNameRequired.checked = settings.requireHabitNameToDelete === true;
@@ -1769,7 +1778,7 @@ function toggleTask(taskId) {
   task.done = !task.done;
   if (task.done) recordActivity(task.text, topicTitle(task.topicId));
   saveState();
-  if (task.done && row && state.settings.gentleMotion !== false) {
+  if (task.done && row && state.settings.gentleMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     pendingTaskAnimations.add(taskId);
     row.classList.add("task-completing");
     window.setTimeout(() => {
@@ -2789,7 +2798,7 @@ function animateViewChange(viewKey) {
   if (initialRender || state.settings.gentleMotion === false ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   els.contentGrid.animate?.([
-    { opacity: 0.45, transform: "translateY(5px)" },
+    { opacity: 0.6, transform: "translateY(3px)" },
     { opacity: 1, transform: "translateY(0)" }
   ], { duration: 190, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" });
 }
@@ -4127,6 +4136,7 @@ function eventEndTime(plan) {
 }
 
 function celebrate() {
+  if (!state.settings.gentleMotion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const colors = ["#4f6f52", "#d9a441", "#bd654f", "#5b6f9c", "#20231f"];
   els.celebration.innerHTML = "";
 

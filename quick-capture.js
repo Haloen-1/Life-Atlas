@@ -15,6 +15,7 @@
       return {
         topics: state.topics.map(topic => ({ id: topic.id, title: topic.title, parentId: topic.parentId })),
         tasks: state.tasks.map(task => ({ id: task.id, topicId: task.topicId, text: task.text, done: task.done, order: task.order })),
+        hoverShading: state.settings.hoverShading !== false,
         theme: state.settings.theme || "sage", motion: state.settings.gentleMotion !== false
       };
     },
@@ -106,6 +107,7 @@
       if (win.closed) return;
       try {
         const snapshot = api.snapshot();
+        doc.body.classList.toggle("hover-shading", snapshot.hoverShading);
         doc.body.dataset.theme = snapshot.theme;
         doc.body.classList.toggle("reduced-motion", !snapshot.motion);
         topics = snapshot.topics;

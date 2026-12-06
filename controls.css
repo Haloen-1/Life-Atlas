@@ -480,5 +480,5 @@ body[data-app-view="map"] .topbar h2 { font-size: 1.6rem; }
   .studio-drawer { left: 12px; max-width: calc(100vw - 24px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 1ms !important; }
 }
