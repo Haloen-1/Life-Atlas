@@ -1842,81 +1842,21 @@ textarea {
 }
 
 .time-lane-heading {
-  min-height: 46px;
-  padding: 0 10px;
+  flex-wrap: wrap;
+  min-height: 60px;
+  padding: 10px 16px;
   border: 1px solid var(--line);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
-  background: #fffdf7;
+  background: var(--panel);
 }
 
-.time-lane-heading > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.time-lane-heading > span {
-  color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 750;
-}
-
-.time-lane-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 750;
-}
-
-.sleep-summary {
-  display: flex;
-  align-items: center;
-  border-radius: 7px;
-  background: rgba(102, 112, 111, 0.12);
-}
-
-.sleep-summary:empty {
-  display: none;
-}
-
-.sleep-summary button {
-  min-height: 30px;
-  background: transparent;
-  color: #4e5958;
-  font-size: 0.75rem;
-  font-weight: 800;
-}
-
-.sleep-summary-edit {
-  padding: 0 8px;
-}
-
-.sleep-summary-delete {
-  width: 28px;
-  padding: 0;
-  opacity: 0.7;
-}
-
-.sleep-summary-delete:hover {
-  color: var(--danger);
-}
-
-.time-lane-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.time-lane-dot.actual {
-  background: var(--blue);
-}
-
-.time-lane-dot.ideal {
-  background: var(--green);
-}
+.schedule-caption { display: grid; gap: 3px; }
+#idealDayLabel, .sleep-summary > span { color: var(--muted); font-size: .82rem; font-weight: 500; }
+.time-lane-meta, .sleep-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.sleep-summary:empty { display: none; }
+.time-lane-meta button { min-height: 34px; padding: 0 12px; border-radius: 6px; font-size: .82rem; font-weight: 650; }
+.sleep-summary-edit { color: var(--green-dark); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 
 .time-lane {
   position: relative;
@@ -3181,11 +3121,10 @@ textarea {
     grid-template-columns: 1fr;
   }
 
-  .time-lane-heading,
-  .time-lane-meta {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+  .time-lane-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 12px; }
+  .time-lane-meta { display: contents; }
+  #newScheduleBlock { grid-column: 2; grid-row: 1; }
+  .sleep-summary { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
 
   .ideal-week-days {
     grid-template-columns: repeat(4, minmax(0, 1fr));

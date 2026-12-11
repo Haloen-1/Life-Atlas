@@ -1,4 +1,4 @@
-function setupHabitCalendar(input, prefix = "habit") {
+function setupHabitCalendar(input, prefix = "habit", isStarred) {
   const part = (name) => document.getElementById(prefix + name);
   const trigger = part("DateButton");
   const popup = part("Calendar");
@@ -60,6 +60,10 @@ function setupHabitCalendar(input, prefix = "habit") {
         button.textContent = date.getDate();
         button.dataset.date = value;
         button.setAttribute("aria-label", fullLabel(date));
+        if (isStarred?.(value)) {
+          button.classList.add("starred-day");
+          button.setAttribute("aria-label", fullLabel(date) + ", starred");
+        }
         button.setAttribute("aria-pressed", String(value === input.value));
         if (value === today) button.setAttribute("aria-current", "date");
         button.classList.toggle("outside-month", date.getMonth() !== month.getMonth());

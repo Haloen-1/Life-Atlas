@@ -67,13 +67,20 @@ function updateJournalTimeLabels() {
 function selectScheduleView(view) {
   const journal = view === "journal";
   if (!journal) setJournalFocus();
-  journalEl("weeklyView").hidden = journal;
+  journalEl("weeklyView").hidden = view !== "week";
   journalEl("journalView").hidden = !journal;
+  journalEl("journalLibrary").hidden = view !== "library";
   document.querySelectorAll("[data-schedule-view]").forEach((button) => {
     const active = button.dataset.scheduleView === view;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  if (view === "library") {
+    renderJournalLibrary();
+    const selected = journalEl("journalDate")?.value;
+    const tile = [...journalEl("libraryEntries").querySelectorAll("[data-period]")].find(button => selected?.startsWith(button.dataset.period));
+    tile?.focus({preventScroll:true});
+  }
   if (!journal) return;
   if (!journalCalendar) {
     const host = journalEl("journalDateControl");
@@ -87,7 +94,8 @@ function selectScheduleView(view) {
       host.append(copy);
     }
     journalEl("journalDate").value = todayKey();
-    journalCalendar = setupHabitCalendar(journalEl("journalDate"), "journal");
+    journalCalendar = setupHabitCalendar(journalEl("journalDate"), "journal",
+      date => state.settings.showJournalStars !== false && state.journalEntries?.[date]?.starred);
     journalEl("journalDate").addEventListener("change", renderJournalEntry);
   }
   renderJournalEntry();
@@ -97,6 +105,10 @@ function renderJournalEntry() {
   updateJournalPrompt();
   const key = journalEl("journalDate").value;
   const entry = state.journalEntries?.[key] || {};
+  const star = journalEl("journalStar");
+  star.hidden = state.settings.showJournalStars === false;
+  star.setAttribute("aria-pressed", String(entry.starred === true));
+  star.textContent = entry.starred ? "★" : "☆";
   journalEl("journalBody").value = entry.body || "";
   journalEl("journalBed").value = entry.bed || "";
   journalEl("journalWake").value = entry.wake || "";
@@ -114,13 +126,106 @@ function showJournalDuration() {
 function saveJournalEntry() {
   const key = journalEl("journalDate").value;
   state.journalEntries ||= {};
-  const entry = { body: journalEl("journalBody").value, bed: journalEl("journalBed").value, wake: journalEl("journalWake").value, updatedAt: Date.now() };
-  if (entry.body || entry.bed || entry.wake) state.journalEntries[key] = entry;
+  const entry = { ...state.journalEntries[key], body: journalEl("journalBody").value, bed: journalEl("journalBed").value, wake: journalEl("journalWake").value, updatedAt: Date.now() };
+  if (journalEl("journalStar").getAttribute("aria-pressed") === "true") entry.starred = true;
+  else delete entry.starred;
+  if (entry.body || entry.bed || entry.wake || entry.starred) state.journalEntries[key] = entry;
   else delete state.journalEntries[key];
   showJournalDuration();
   updateJournalTimeLabels();
   try { saveState(); journalEl("journalSaved").textContent = "Saved on this device"; }
   catch { journalEl("journalSaved").textContent = "Could not save. Export a backup before closing."; }
+}
+
+let libraryStarredOnly = false;
+function renderJournalLibrary() {
+  const zoom = state.settings.journalLibraryZoom;
+  const stars = state.settings.showJournalStars !== false;
+  if (!stars) libraryStarredOnly = false;
+  journalEl("journalStarFilter").hidden = !stars;
+  journalEl("journalStarFilter").setAttribute("aria-pressed", String(libraryStarredOnly));
+  for (const button of journalEl("libraryZoom").children) {
+    const active = button.dataset.zoom === zoom;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  const host = journalEl("libraryEntries");
+  host.replaceChildren();
+  const periods = new Map();
+  const length = { years: 4, months: 7, days: 10 }[zoom];
+  for (const date of Object.keys(state.journalEntries || {}).sort().reverse()) {
+    const entry = state.journalEntries[date];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !entry || !(entry.body?.trim() || stars && entry.starred)) continue;
+    if (libraryStarredOnly && !entry.starred) continue;
+    const key = date.slice(0, length);
+    if (!periods.has(key)) periods.set(key, []);
+    periods.get(key).push({ date, entry });
+  }
+  if (!periods.size) {
+    const message = document.createElement("p");
+    message.textContent = libraryStarredOnly ? "Star a journal day to see it here." : "Your written entries will appear here.";
+    host.append(message);
+    return;
+  }
+  let grid, previousGroup;
+  for (const [period, entries] of periods) {
+    const {date} = entries[0];
+    const day = new Date(date + "T12:00");
+    const group = zoom === "days" ? period.slice(0, 7) : zoom === "months" ? period.slice(0, 4) : "";
+    if (group !== previousGroup) {
+      if (group) {
+        const heading = document.createElement("h4");
+        heading.textContent = zoom === "months" ? group : day.toLocaleDateString(undefined, {year:"numeric", month:"long"});
+        host.append(heading);
+      }
+      grid = document.createElement("div");
+      grid.className = "library-grid";
+      host.append(grid);
+      previousGroup = group;
+    }
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.dataset.period = period;
+    const title = document.createElement("strong");
+    title.textContent = zoom === "years" ? period : day.toLocaleDateString(undefined,
+      zoom === "months" ? {month:"long"} : {weekday:"short", month:"short", day:"numeric"});
+    const featured = (stars && entries.find(item => item.entry.starred)) || entries[0];
+    const excerpt = document.createElement("span");
+    excerpt.textContent = featured.entry.body?.trim().slice(0, 240) || "Starred day";
+    tile.append(title, excerpt);
+    if (zoom !== "days") {
+      const count = document.createElement("small");
+      count.textContent = entries.length + (entries.length === 1 ? " day" : " days");
+      tile.append(count);
+    }
+    if (stars && featured.entry.starred) {
+      const mark = document.createElement("span");
+      mark.className = "library-star";
+      mark.textContent = "★";
+      mark.setAttribute("aria-label", "Starred");
+      tile.append(mark);
+    }
+    tile.addEventListener("click", () => {
+      if (zoom === "days") {
+        selectScheduleView("journal");
+        journalEl("journalDate").value = date;
+        renderJournalEntry();
+        journalEl("journalBody").focus();
+      } else {
+        setLibraryZoom(zoom === "years" ? "months" : "days");
+        host.querySelector('[data-period^="' + period + '"]').focus();
+      }
+    });
+    grid.append(tile);
+  }
+}
+
+function setLibraryZoom(zoom) {
+  state.settings.journalLibraryZoom = zoom;
+  journalEl("journalLibraryZoom").value = zoom;
+  syncAtlasSelects();
+  saveState();
+  renderJournalLibrary();
 }
 
 function setupJournalTimeWheels() {
@@ -208,6 +313,27 @@ function setupJournalTimeWheels() {
 
 function setupJournal() {
   setupJournalTimeWheels();
+  journalEl("journalStar").addEventListener("click", event => {
+    const star = event.currentTarget;
+    const starred = star.getAttribute("aria-pressed") !== "true";
+    star.setAttribute("aria-pressed", String(starred));
+    star.textContent = starred ? "★" : "☆";
+    saveJournalEntry();
+  });
+  journalEl("journalStarFilter").addEventListener("click", () => {
+    libraryStarredOnly = !libraryStarredOnly;
+    renderJournalLibrary();
+  });
+  journalEl("libraryZoom").addEventListener("click", event => {
+    if (event.target.dataset.zoom) setLibraryZoom(event.target.dataset.zoom);
+  });
+  journalEl("journalLibraryZoom").addEventListener("change", event => setLibraryZoom(event.target.value));
+  journalEl("showJournalStars").addEventListener("change", event => {
+    state.settings.showJournalStars = event.target.checked;
+    saveState();
+    journalEl("journalStar").hidden = !event.target.checked;
+    renderJournalLibrary();
+  });
   const promptsToggle = journalEl("rotatingJournalPrompts");
   promptsToggle.checked = state.settings.rotatingJournalPrompts !== false;
   promptsToggle.addEventListener("change", () => {
@@ -249,6 +375,7 @@ function setupJournal() {
     saveState();
   };
   journalEl("workspaceJournal").addEventListener("click", () => visit("journal"));
+  journalEl("workspaceJournalLibrary").addEventListener("click", () => visit("library"));
   journalEl("workspaceWeek").addEventListener("click", () => visit("week"));
   journalEl("workspaceReminders").addEventListener("click", () => setStudioTab("permissions"));
   journalEl("journalReminders").addEventListener("click", () => {
@@ -269,6 +396,18 @@ function setupJournal() {
     journalEl("jrDays").append(button);
   }
   journalEl("jrFrequency").addEventListener("change", () => { journalEl("jrDays").hidden = journalEl("jrFrequency").value !== "week"; });
+  journalEl("jrDailySchedule").addEventListener("click", () => {
+    const daily = reminderDefaults();
+    journalEl("jrEnabled").checked = true;
+    journalEl("jrTime").value = daily.time;
+    journalEl("jrFrequency").value = daily.frequency;
+    journalEl("jrInterval").value = daily.interval;
+    journalEl("jrStart").value = daily.start;
+    journalEl("jrEnd").value = "";
+    journalEl("jrDays").hidden = true;
+    journalEl("jrStatus").textContent = "Save reminder to apply the daily schedule.";
+    syncAtlasSelects();
+  });
   journalEl("journalReminderForm").addEventListener("submit", saveJournalReminder);
   journalEl("jrExport").addEventListener("click", exportJournalReminder);
   journalEl("jrWindowsExport").addEventListener("click", exportWindowsJournalReminder);
@@ -336,7 +475,7 @@ function bindBlockSelection(lane, range) {
 }
 
 function reminderDefaults(channel = "bedtime") {
-  return { enabled: false, inApp: true, catchUp: channel !== "wake", openTarget: location.protocol === "file:" ? "laptop" : "website", time: channel === "wake" ? "07:00" : "21:00", frequency: "day", interval: 1, days: [0,1,2,3,4,5,6], start: todayKey(), end: "" };
+  return { enabled: channel === "bedtime", inApp: true, catchUp: channel !== "wake", openTarget: location.protocol === "file:" ? "laptop" : "website", time: channel === "wake" ? "07:00" : "21:00", frequency: "day", interval: 1, days: [0,1,2,3,4,5,6], start: todayKey(), end: "" };
 }
 
 const reminderFormDrafts = {};
@@ -344,6 +483,7 @@ function renderReminderSettings() {
   const r = { ...reminderDefaults(journalReminderChannel), ...state.settings[reminderSettingKey(journalReminderChannel)], ...reminderFormDrafts[journalReminderChannel] };
   journalEl("journalReminderChannels").querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.reminderChannel === journalReminderChannel)));
   journalEl("jrEnabledLabel").textContent = journalReminderChannel === "wake" ? "Wake-up reminder" : "Bedtime reminder";
+  journalEl("jrDailySchedule").hidden = journalReminderChannel === "wake";
   journalEl("jrNativeTest").href = journalReminderChannel === "wake" ? "lifeatlas-wake-test:send" : "lifeatlas-reminder-test:send";
   journalEl("jrEnabled").checked = r.enabled;
   journalEl("jrInApp").checked = r.inApp !== false;
@@ -376,6 +516,11 @@ async function saveJournalReminder(event) {
   const channel = journalReminderChannel;
   const r = readReminderForm();
   if (!r) return;
+  state.settings[reminderSettingKey(channel)] = r;
+  delete reminderFormDrafts[channel];
+  saveState();
+  renderReminderSettings();
+  checkJournalReminder();
   let blocked = false;
   if (r.enabled) {
     try {
@@ -383,11 +528,8 @@ async function saveJournalReminder(event) {
       blocked = !permission || (permission === "default" ? await Notification.requestPermission() : permission) !== "granted";
     } catch { blocked = true; }
   }
-  state.settings[reminderSettingKey(channel)] = r;
-  delete reminderFormDrafts[channel];
-  saveState(); renderReminderSettings();
+  if (channel !== journalReminderChannel || state.settings[reminderSettingKey(channel)] !== r) return;
   journalEl("jrStatus").textContent = blocked ? "Schedule saved. Desktop permission is blocked; in-app reminders are still enabled if selected." : r.enabled ? "Reminder saved. Browser reminders require Life Atlas to be open; use a Windows or calendar reminder when closed." : "Schedule saved. Reminders are off.";
-  checkJournalReminder();
 }
 
 function reminderMatches(r, date) {

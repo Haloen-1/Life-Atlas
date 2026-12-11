@@ -723,6 +723,8 @@ function applyAppSettings() {
   applyTopicsPlacement();
   els.hoverShadingToggle.checked = settings.hoverShading !== false;
   document.body.classList.toggle("hover-shading", els.hoverShadingToggle.checked);
+  journalEl("showJournalStars").checked = settings.showJournalStars !== false;
+  journalEl("journalLibraryZoom").value = settings.journalLibraryZoom;
   els.motionToggle.checked = settings.gentleMotion !== false;
   journalEl("defaultBlockMinutes").value = String(settings.blockMinutes || 60);
   els.habitDeleteNameRequired.checked = settings.requireHabitNameToDelete === true;
@@ -1246,6 +1248,8 @@ function ensureStateShape() {
   if (!state.settings || typeof state.settings !== "object") state.settings = clone(defaultState.settings);
   if (!["sage", "blue", "plum", "night"].includes(state.settings.theme)) state.settings.theme = "sage";
   state.settings.gentleMotion = state.settings.gentleMotion !== false;
+  state.settings.journalReminder ??= reminderDefaults();
+  if (!["years", "months", "days"].includes(state.settings.journalLibraryZoom)) state.settings.journalLibraryZoom = "days";
   state.settings.mapShowNotes = state.settings.mapShowNotes !== false;
   if (!["horizontal", "vertical"].includes(state.settings.mapOrientation)) state.settings.mapOrientation = "horizontal";
   const savedTabOrder = Array.isArray(state.settings.areaTabOrder) ? state.settings.areaTabOrder : [];
@@ -2784,6 +2788,7 @@ function render() {
   renderCalendar();
   renderTimeTracker();
   if (appView === "time" && journalCalendar && !journalEl("journalView").hidden) renderJournalEntry();
+  if (appView === "time" && !journalEl("journalLibrary").hidden) renderJournalLibrary();
   renderBrainBoard();
   renderStudio();
   syncAtlasSelects();
@@ -3861,7 +3866,7 @@ function rememberScheduleState() {
 
 function handleScheduleUndoShortcut(event) {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z" || event.shiftKey) return;
-  if (state.appView !== "time" || !journalEl("journalView").hidden || journalEl("blockDialog").open) return;
+  if (state.appView !== "time" || journalEl("weeklyView").hidden || journalEl("blockDialog").open) return;
   if (event.target.closest("input, textarea, select, [contenteditable='true']")) return;
   const previous = scheduleUndoStack.pop();
   if (!previous) {
