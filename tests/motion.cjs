@@ -74,6 +74,36 @@ async function check(page) {
   await page.locator("#hoverShadingToggle").uncheck();
   await popup.waitForFunction(() => !document.body.classList.contains("hover-shading"));
   await hover(popup.locator(".quick-close"), false);
+  await page.goto(pathToFileURL(file).href + "#journal");
+  const journalMotion = async enabled => {
+    await page.locator("#journalBody").fill("Motion check");
+    const dateChanged = await page.evaluate(() => {
+      document.querySelector("#journalPreviousDay").click();
+      return document.querySelector("#journalBody").getAnimations().some(a => a.id === "journal-change");
+    });
+    assert.equal(dateChanged, enabled);
+    const star = page.locator("#journalStar");
+    if (await star.getAttribute("aria-pressed") === "true") await star.click();
+    await star.click();
+    assert.equal(await style(page.locator("#journalStar"), "animation-name"),
+      enabled ? "atlas-star-in" : "none");
+    await page.locator('[data-schedule-view="library"]').click();
+    assert.equal(await style(page.locator("#journalLibrary"), "animation-name"),
+      enabled ? "atlas-content-in" : "none");
+    const zoomChanged = await page.evaluate(() => {
+      document.querySelector("#libraryZoom button:not(.active)").click();
+      return document.querySelector("#libraryEntries").getAnimations().some(a => a.id === "journal-change");
+    });
+    assert.equal(zoomChanged, enabled);
+    await page.locator('[data-schedule-view="journal"]').click();
+  };
+  await journalMotion(false);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await journalMotion(true);
+  await settings();
+  await page.locator("#motionToggle").uncheck();
+  await page.reload();
+  await journalMotion(false);
   assert.deepEqual(errors, []);
 }
 

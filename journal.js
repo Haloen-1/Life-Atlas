@@ -101,9 +101,18 @@ function selectScheduleView(view) {
   renderJournalEntry();
 }
 
+function revealJournalContent(element) {
+  if (!state.settings.gentleMotion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element.getAnimations().filter(animation => animation.id === "journal-change").forEach(animation => animation.cancel());
+  element.animate([{opacity:0.72}, {opacity:1}], {id:"journal-change", duration:150, easing:"ease-out"});
+}
+
 function renderJournalEntry() {
   updateJournalPrompt();
   const key = journalEl("journalDate").value;
+  const body = journalEl("journalBody");
+  if (body.dataset.entryDate && body.dataset.entryDate !== key) revealJournalContent(body);
+  body.dataset.entryDate = key;
   const entry = state.journalEntries?.[key] || {};
   const star = journalEl("journalStar");
   star.hidden = state.settings.showJournalStars === false;
@@ -150,6 +159,9 @@ function renderJournalLibrary() {
     button.setAttribute("aria-pressed", String(active));
   }
   const host = journalEl("libraryEntries");
+  const grouping = zoom + (libraryStarredOnly ? "-starred" : "");
+  if (host.dataset.grouping && host.dataset.grouping !== grouping) revealJournalContent(host);
+  host.dataset.grouping = grouping;
   host.replaceChildren();
   const periods = new Map();
   const length = { years: 4, months: 7, days: 10 }[zoom];

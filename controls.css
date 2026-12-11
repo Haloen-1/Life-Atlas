@@ -34,6 +34,8 @@
 .habit-exit-ghost { position: fixed; z-index: 12; display: grid; align-items: center; gap: 10px; border-radius: 8px; pointer-events: none; overflow: hidden; transform-origin: top center; }
 .habit-exit-ghost span, .habit-exit-ghost small { display: block; }
 .journal-reminder-popup { position:fixed; right:20px; bottom:20px; z-index:1000; width:360px; max-width:calc(100vw - 24px); display:grid; grid-template-columns:40px minmax(0,1fr) 24px; gap:12px; padding:18px; border:1px solid var(--line); border-radius:8px; background:var(--panel, #fff); color:var(--ink); box-shadow:0 8px 30px #0002; }
+body:has(#quickCaptureLauncher:not([hidden])) .journal-reminder-popup { bottom: 72px; }
+body:has(#quickCapture:not([hidden])) .journal-reminder-popup { top: 16px; bottom: auto; }
 .journal-reminder-popup p { margin:5px 0 12px; font-size:.9rem; }
 .journal-reminder-popup button { font-size:.85rem; padding:7px 10px; }
 .journal-reminder-popup .journal-reminder-close { padding:0; width:24px; height:24px; background:transparent; border:0; color:var(--muted); font-size:22px; font-weight:400; }
@@ -191,7 +193,15 @@ body[data-journal-channel="wake"] #journalWakeButton { min-width: 170px; min-hei
 .studio-tabs { flex-wrap: wrap; }
 .studio-tab { padding-inline: 6px; }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.reduced-motion) :is(.schedule-dialog[open], #journalView:not([hidden]), #weeklyView:not([hidden])) { animation: atlas-menu-in 180ms ease-out; }
+  body:not(.reduced-motion) .schedule-dialog[open] { animation: atlas-menu-in 180ms ease-out; }
+  body:not(.reduced-motion) :is(#journalView, #weeklyView, #journalLibrary, .studio-pane.active, #dayPlanner, .journal-reminder-popup):not([hidden]) {
+    animation: atlas-content-in 160ms ease-out;
+  }
+  body:not(.reduced-motion) #journalStar[aria-pressed="true"] { animation: atlas-star-in 160ms ease-out; }
+  body:not(.reduced-motion) :is(input:not([type="range"]), textarea, .notes-editor) {
+    transition: border-color 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out;
+  }
+  body:not(.reduced-motion) .map-node-body { transition: fill 140ms ease-out, stroke 140ms ease-out; }
 }
 .habit-delete-dialog { margin: auto; width: min(420px, calc(100% - 32px)); background: var(--panel); color: var(--ink); overflow-wrap: anywhere; }
 .habit-delete-dialog::backdrop { background: rgb(23 33 27 / 32%); }
@@ -505,4 +515,14 @@ body[data-app-view="map"] .topbar h2 { font-size: 1.6rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 1ms !important; }
+}
+
+@keyframes atlas-content-in {
+  from { opacity: .75; translate: 0 2px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes atlas-star-in {
+  from { transform: scale(.92); }
+  60% { transform: scale(1.05); }
+  to { transform: none; }
 }
