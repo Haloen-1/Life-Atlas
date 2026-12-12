@@ -1,4 +1,4 @@
-const CACHE_NAME = "life-atlas-v27-interaction-motion";
+const CACHE_NAME = "life-atlas-v28-test-time";
 const APP_FILES = [
   "./",
   "./index.html",

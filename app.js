@@ -157,7 +157,9 @@ const els = {
   examRenameInput: document.querySelector("#examRenameInput"),
   cancelExamRename: document.querySelector("#cancelExamRename"),
   examReminder: document.querySelector("#examReminder"),
-  examTime: document.querySelector("#examTime"),
+  examHour: document.querySelector("#examHour"),
+  examMinute: document.querySelector("#examMinute"),
+  exam24Hour: document.querySelector("#exam24Hour"),
   examYear: document.querySelector("#examYear"),
   exportCalendar: document.querySelector("#exportCalendar"),
   exportData: document.querySelector("#exportData"),
@@ -581,6 +583,12 @@ els.hoverShadingToggle.addEventListener("change", () => {
   saveState();
   applyAppSettings();
 });
+els.exam24Hour.addEventListener("change", () => {
+  state.settings.exam24Hour = els.exam24Hour.checked;
+  saveState();
+  updateExamHourLabels();
+  syncAtlasSelects();
+});
 els.motionToggle.addEventListener("change", () => {
   state.settings.gentleMotion = els.motionToggle.checked;
   saveState();
@@ -725,6 +733,7 @@ function applyAppSettings() {
   document.body.classList.toggle("hover-shading", els.hoverShadingToggle.checked);
   journalEl("showJournalStars").checked = settings.showJournalStars !== false;
   journalEl("journalLibraryZoom").value = settings.journalLibraryZoom;
+  if (els.exam24Hour.checked !== (settings.exam24Hour === true)) updateExamHourLabels();
   els.motionToggle.checked = settings.gentleMotion !== false;
   journalEl("defaultBlockMinutes").value = String(settings.blockMinutes || 60);
   els.habitDeleteNameRequired.checked = settings.requireHabitNameToDelete === true;
@@ -2229,7 +2238,7 @@ function selectedExamDateTime() {
   const month = Number(els.examMonth.value);
   const day = Number(els.examDay.value);
   const year = Number(els.examYear.value);
-  const time = els.examTime.value;
+  const time = els.examHour.value + ":" + els.examMinute.value;
   if (!month || !day || !year || !time) return "";
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${time}`;
 }
@@ -2248,12 +2257,18 @@ function populateExamSelectors() {
     const year = now.getFullYear() + index;
     return `<option value="${year}">${year}</option>`;
   }).join("");
-  els.examTime.innerHTML = buildTimeOptions();
+  els.examHour.replaceChildren(...Array.from({length:24}, (_, hour) => new Option("", String(hour).padStart(2, "0"))));
+  els.examMinute.replaceChildren(...Array.from({length:12}, (_, index) => {
+    const minute = String(index * 5).padStart(2, "0");
+    return new Option(minute, minute);
+  }));
+  updateExamHourLabels();
 
   els.examMonth.value = String(now.getMonth() + 1);
   els.examYear.value = String(now.getFullYear());
   updateExamDays(now.getDate());
-  els.examTime.value = "08:00";
+  els.examHour.value = "08";
+  els.examMinute.value = "00";
 }
 
 function populateCalendarControls() {
@@ -2396,18 +2411,13 @@ function updateExamDays(preferredDay = Number(els.examDay.value) || 1) {
   els.examDay.value = String(selected);
 }
 
-function buildTimeOptions() {
-  const options = [];
-  for (let hour = 6; hour <= 22; hour += 1) {
-    for (let minuteValue = 0; minuteValue < 60; minuteValue += 5) {
-      const minute = String(minuteValue).padStart(2, "0");
-      const value = `${String(hour).padStart(2, "0")}:${minute}`;
-      const hour12 = hour % 12 || 12;
-      const suffix = hour < 12 ? "AM" : "PM";
-      options.push(`<option value="${value}">${hour12}:${minute} ${suffix}</option>`);
-    }
+function updateExamHourLabels() {
+  const use24 = state.settings.exam24Hour === true;
+  els.exam24Hour.checked = use24;
+  for (const option of els.examHour.options) {
+    const hour = Number(option.value);
+    option.textContent = use24 ? option.value : (hour % 12 || 12) + (hour < 12 ? " AM" : " PM");
   }
-  return options.join("");
 }
 
 function renderTimeWheel(wheel, value) {

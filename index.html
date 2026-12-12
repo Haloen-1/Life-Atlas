@@ -192,7 +192,10 @@
                   <select id="examDay" required aria-label="Day"></select>
                   <select id="examYear" required aria-label="Year"></select>
                 </div>
-                <select id="examTime" required aria-label="Time"></select>
+                <div class="exam-time-fields" role="group" aria-label="Test time">
+                  <label>Hour<select id="examHour" required aria-label="Test hour"></select></label>
+                  <label>Minute<select id="examMinute" required aria-label="Test minute"></select></label>
+                </div>
                 <select id="examReminder">
                   <option value="1">1 day before</option>
                   <option value="3">3 days before</option>
@@ -649,6 +652,10 @@
             <option value="plum">Soft plum</option>
             <option value="night">Night mode</option>
           </select>
+        </label>
+        <label class="studio-setting-row">
+          <span><strong>24-hour clock in test picker</strong></span>
+          <input id="exam24Hour" type="checkbox" />
         </label>
         <div class="studio-setting-block">
           <label class="studio-setting-title" for="areaTabOrderSelect"><strong>Areas, Notes &amp; Tasks order</strong></label>
