@@ -529,3 +529,12 @@ body[data-app-view="map"] .topbar h2 { font-size: 1.6rem; }
 
 .exam-time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .exam-time-fields label { display: grid; gap: 4px; color: var(--muted); font-size: .8rem; }
+
+.mac-journal-schedule { display: grid; gap: 10px; margin: 14px 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.mac-journal-schedule > div, .mac-journal-schedule label, #macJournalApply {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .85rem;
+}
+.mac-journal-schedule small { line-height: 1.5; color: var(--muted); }
+#macJournalApply { min-height: 36px; padding: 0 10px; text-decoration: none; }
+#macJournalApply:not([href]) { opacity: .5; }
+#macJournalTime { padding: 7px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }

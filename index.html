@@ -597,21 +597,29 @@
       </section>
       <section class="studio-pane" data-studio-pane="permissions" hidden>
         <h3>Journal reminders</h3>
+        <section class="mac-journal-schedule" id="macJournalSchedule" hidden aria-labelledby="macJournalHeading">
+          <strong id="macJournalHeading">Open Life Atlas daily on this Mac</strong>
+          <div>
+            <label>Open at <input type="time" id="macJournalTime" required value="21:00" /></label>
+            <a id="macJournalApply" class="ghost-button">Set or turn off…</a>
+          </div>
+          <small>Confirm in Life Atlas Journal Scheduler. It opens the app even when closed. The browser reminders below run separately.</small>
+        </section>
         <div class="segmented compact" id="journalReminderChannels" aria-label="Reminder channel"><button type="button" data-reminder-channel="bedtime" aria-pressed="true">Bedtime</button><button type="button" data-reminder-channel="wake" aria-pressed="false">Wake-up</button></div>
         <form id="journalReminderForm" class="reminder-form">
           <label class="studio-setting-row"><span id="jrEnabledLabel">Bedtime reminder</span><input id="jrEnabled" type="checkbox" /></label>
           <button class="ghost-button" type="button" id="jrDailySchedule">Use daily 9 PM schedule</button>
           <label class="studio-setting-row">In-app popup <input id="jrInApp" type="checkbox" checked /></label>
           <label class="studio-setting-row">Catch up missed reminders <input id="jrCatchUp" type="checkbox" checked /></label>
-          <label>Windows reminder opens <select id="jrOpenTarget"><option value="laptop">Laptop app</option><option value="website">Website</option></select></label>
+          <label data-windows-reminder>Windows reminder opens <select id="jrOpenTarget"><option value="laptop">Laptop app</option><option value="website">Website</option></select></label>
           <small id="jrStatus" role="status"></small>
-          <div class="modal-actions"><a class="ghost-button" href="lifeatlas-reminder-test:send" id="jrNativeTest">Test Windows banner</a><a class="ghost-button" href="ms-settings:notifications">Windows notification settings</a></div>
-          <details class="reminder-help"><summary>Closed-app reminder setup</summary>
+          <div class="modal-actions" data-windows-reminder><a class="ghost-button" href="lifeatlas-reminder-test:send" id="jrNativeTest">Test Windows banner</a><a class="ghost-button" href="ms-settings:notifications">Windows notification settings</a></div>
+          <details class="reminder-help"><summary>Windows reminder setup</summary>
             <ol><li>Choose the time and repeat schedule below.</li><li>Export Windows schedule, then download and extract the reminder installer.</li><li>Open <strong>Install Life Atlas Reminders.cmd</strong> in the extracted folder. Select the schedule JSON you just exported.</li></ol>
             <div class="modal-actions"><button class="ghost-button" type="button" id="jrWindowsExport">Export Windows schedule</button><a class="ghost-button" href="Life-Atlas-Windows-Reminders.zip" download>Download reminder installer</a></div>
             <p>Repeat these steps only when changing the Windows schedule. No terminal commands are needed.</p>
           </details>
-          <small id="jrWindowsHelp">For missing banners: Windows Settings > System > Notifications > Life Atlas > Show notification banners. Do not disturb can silence banners. The Windows companion must be installed for the Windows test.</small>
+          <small data-windows-reminder id="jrWindowsHelp">For missing banners: Windows Settings > System > Notifications > Life Atlas > Show notification banners. Do not disturb can silence banners. The Windows companion must be installed for the Windows test.</small>
           <div class="reminder-pair"><label>At <input id="jrTime" type="time" required /></label>
             <label>Starting <input id="jrStart" type="date" required /></label></div>
           <div class="reminder-pair"><label>Every <input id="jrInterval" type="number" min="1" max="99" required /></label>

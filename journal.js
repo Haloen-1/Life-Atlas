@@ -323,7 +323,28 @@ function setupJournalTimeWheels() {
   window.addEventListener("resize", position);
 }
 
+function syncMacJournalSchedule() {
+  const time = journalEl("macJournalTime");
+  time.value = state.settings.macJournalTime || state.settings.journalReminder?.time || "21:00";
+  if (!time.value) time.value = "21:00";
+  journalEl("macJournalApply").href = "lifeatlas-journal://daily?time=" + encodeURIComponent(time.value);
+}
+
 function setupJournal() {
+  const mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
+  journalEl("macJournalSchedule").hidden = !mac;
+  document.querySelectorAll("[data-windows-reminder]").forEach(el => el.hidden = mac);
+  const macTime = journalEl("macJournalTime");
+  macTime.addEventListener("input", () => {
+    const apply = journalEl("macJournalApply");
+    if (!macTime.validity.valid) {
+      apply.removeAttribute("href");
+      return;
+    }
+    state.settings.macJournalTime = macTime.value;
+    saveState();
+    syncMacJournalSchedule();
+  });
   setupJournalTimeWheels();
   journalEl("journalStar").addEventListener("click", event => {
     const star = event.currentTarget;
@@ -492,6 +513,7 @@ function reminderDefaults(channel = "bedtime") {
 
 const reminderFormDrafts = {};
 function renderReminderSettings() {
+  syncMacJournalSchedule();
   const r = { ...reminderDefaults(journalReminderChannel), ...state.settings[reminderSettingKey(journalReminderChannel)], ...reminderFormDrafts[journalReminderChannel] };
   journalEl("journalReminderChannels").querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.reminderChannel === journalReminderChannel)));
   journalEl("jrEnabledLabel").textContent = journalReminderChannel === "wake" ? "Wake-up reminder" : "Bedtime reminder";
@@ -505,7 +527,7 @@ function renderReminderSettings() {
   journalEl("jrDays").hidden = r.frequency !== "week";
   journalEl("jrDays").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(r.days.includes(Number(b.dataset.day)))));
   const permission = window.Notification?.permission;
-  journalEl("jrStatus").textContent = permission === "denied" ? "Desktop alerts are blocked. In-app reminders remain available." : permission !== "granted" ? "Desktop permission is not enabled. Test reminder can request it." : "Desktop permission is allowed. Windows notification banners and Do not disturb still apply.";
+  journalEl("jrStatus").textContent = permission === "denied" ? "Desktop alerts are blocked. In-app reminders remain available." : permission !== "granted" ? "Desktop permission is not enabled. Test reminder can request it." : "Desktop alerts are allowed. Focus can silence banners.";
   syncAtlasSelects();
 }
 
@@ -541,7 +563,7 @@ async function saveJournalReminder(event) {
     } catch { blocked = true; }
   }
   if (channel !== journalReminderChannel || state.settings[reminderSettingKey(channel)] !== r) return;
-  journalEl("jrStatus").textContent = blocked ? "Schedule saved. Desktop permission is blocked; in-app reminders are still enabled if selected." : r.enabled ? "Reminder saved. Browser reminders require Life Atlas to be open; use a Windows or calendar reminder when closed." : "Schedule saved. Reminders are off.";
+  journalEl("jrStatus").textContent = blocked ? "Schedule saved. Desktop permission is blocked; in-app reminders are still enabled if selected." : r.enabled ? "Reminder saved. Browser alerts need Life Atlas open." : "Schedule saved. Reminders are off.";
 }
 
 function reminderMatches(r, date) {
@@ -575,7 +597,7 @@ async function deliverJournalReminder(r, test = false, channel = "bedtime") {
   if (window.Notification?.permission === "granted") {
     const title = channel === "wake" ? "Life Atlas Morning" : "Life Atlas Journal";
     const options = {body:channel === "wake" ? "Good morning. When did you wake up?" : test ? "Your journal reminder is ready." : "A moment for your journal.",tag:"life-atlas-" + channel + (test ? "-test" : ""),
-      icon:"icon.svg",data:{journal:true,channel}};
+      icon:"icon.svg",requireInteraction:true,silent:false,data:{journal:true,channel}};
     try {
       const reg = location.protocol !== "file:" && await navigator.serviceWorker?.getRegistration();
       if (reg?.active) await reg.showNotification(title,options);
@@ -585,7 +607,7 @@ async function deliverJournalReminder(r, test = false, channel = "bedtime") {
       }
       desktop = true;
     } catch {
-      journalEl("jrStatus").textContent = "Windows notification delivery failed. Check site permissions and Windows notification settings.";
+      journalEl("jrStatus").textContent = "Check notification permissions for Life Atlas in your browser and system settings.";
     }
   }
   return {visible,desktop};
@@ -598,8 +620,8 @@ async function testJournalReminder() {
     try { if (window.Notification?.permission === "default") await Notification.requestPermission(); } catch {}
     const result = await deliverJournalReminder({inApp:journalEl("jrInApp").checked},true,journalReminderChannel);
     journalEl("jrStatus").textContent = result.desktop
-      ? "Test sent to Windows. If no banner appears, check Windows Notifications and Do not disturb."
-      : result.visible ? "In-app test shown. Desktop alerts need browser and Windows permission."
+      ? "Test sent. If no banner appears, check notification settings and Focus."
+      : result.visible ? "In-app test shown. Desktop alerts need browser and system permission."
       : "No notification could be shown. Enable the in-app popup or allow desktop notifications.";
   } catch { journalEl("jrStatus").textContent = "The test could not request desktop permission. Check site notification settings."; }
   finally { button.disabled = false; }
@@ -624,7 +646,7 @@ async function checkReminderChannel(now, channel) {
   try {
     const result = await deliverJournalReminder(r, false, channel);
     if (result.visible || result.desktop) localStorage.setItem(key, slot);
-  } catch { journalEl("jrStatus").textContent = "Desktop delivery failed. Check Windows and site notification permissions."; }
+  } catch { journalEl("jrStatus").textContent = "Desktop delivery failed. Check system and site notification permissions."; }
 }
 
 function exportJournalReminder() {

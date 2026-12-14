@@ -1,4 +1,4 @@
-const CACHE_NAME = "life-atlas-v28-test-time";
+const CACHE_NAME = "life-atlas-v29-mac-journal";
 const APP_FILES = [
   "./",
   "./index.html",
