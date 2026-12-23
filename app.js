@@ -22,6 +22,7 @@ const EVENT_CATEGORIES = {
 
 const DEFAULT_EVENT_CATEGORY = "school";
 const OPTIONAL_SECTIONS = [
+  { id: "today", label: "Today" },
   { id: "map", label: "Map" },
   { id: "brain", label: "Blabber" },
   { id: "calendar", label: "Calendar" },
@@ -69,6 +70,7 @@ const defaultState = {
     mapOrientation: "horizontal",
     areaTabOrder: ["topics", "homework", "notes"],
     visibleSections: {
+      today: true,
       map: true,
       brain: true,
       calendar: true,
@@ -301,6 +303,12 @@ const els = {
 
 const habitCalendar = setupHabitCalendar(els.habitDate);
 ensureStateShape();
+setupPreferences();
+if (state.settings.startup === "today" && state.settings.visibleSections.today) state.appView = "today";
+if (state.settings.startup === "life") {
+  state.appView = "life";
+  state.selectedTopicId = "root";
+}
 populateExamSelectors();
 populateCalendarControls();
 initializeEventDefaults();
@@ -443,6 +451,8 @@ els.timeScheduleDays.addEventListener("click", (event) => {
   if (!editingTimeBlockId) timeBlockDraftDays = [state.timeScheduleDay];
   saveState();
   renderTimeTracker();
+  revealJournalContent(els.idealTimeLane);
+  scrollToCurrentTime();
 });
 window.addEventListener("pointermove", moveTimeBlock);
 window.addEventListener("pointerup", stopTimeBlockDrag);
@@ -562,6 +572,7 @@ els.sectionVisibility.addEventListener("change", (event) => {
   if (!input) return;
   const sectionId = input.dataset.sectionVisibility;
   state.settings.visibleSections[sectionId] = input.checked;
+  if (!input.checked && sectionId === "today" && state.settings.startup === "today") state.settings.startup = "last";
   if (!input.checked && state.appView === sectionId) state.appView = "life";
   saveState();
   render();
@@ -628,6 +639,8 @@ setupCustomSelects();
 setupHabitEditor();
 setupHabitTypes();
 setupJournal();
+setupNavigation();
+setupGestures();
 
 function setupPriorityPanelDrag() {
   [
@@ -722,7 +735,7 @@ function setStudioTab(tab) {
 
 function applyAppSettings() {
   const settings = state.settings || {};
-  document.body.dataset.theme = settings.theme || "sage";
+  applyPreferences();
   document.body.classList.toggle("reduced-motion", !settings.gentleMotion);
   els.appThemeSelect.value = settings.theme || "sage";
   const tabOrder = settings.areaTabOrder || defaultState.settings.areaTabOrder;
@@ -1414,6 +1427,10 @@ async function importLifeAtlasData(event) {
 
     localStorage.setItem(`${STORAGE_KEY}-before-import`, JSON.stringify(state));
     state = imported;
+    els.toast.replaceChildren();
+    delete els.taskInput.dataset.area;
+    scrollMemory.clear();
+    forwardViews.length = 0;
     ensureStateShape();
     saveState();
     render();
@@ -1520,20 +1537,21 @@ function openAppView(appView) {
   render();
 }
 
-function pushHistory() {
+function pushHistory(forward = false) {
+  if (!forward) forwardViews.length = 0;
   const last = navHistory[navHistory.length - 1];
-  const next = {
-    appView: state.appView || "life",
-    selectedTopicId: state.selectedTopicId
-  };
+  const next = navigationSnapshot();
 
-  if (last && last.appView === next.appView && last.selectedTopicId === next.selectedTopicId) return;
+  if (last && last.appView === next.appView && last.selectedTopicId === next.selectedTopicId && last.view === next.view && last.schedule === next.schedule) return;
   navHistory.push(next);
   state.navigationHistory = navHistory.slice(-50);
   navHistory = state.navigationHistory;
 }
 
 function goBack() {
+  if (!canGoBack()) return;
+  forwardViews.push(navigationSnapshot());
+  goingBack = true;
   const previous = navHistory.pop();
   if (previous) {
     state.appView = previous.appView || "life";
@@ -1548,9 +1566,7 @@ function goBack() {
     state.selectedTopicId = parentId;
   }
   state.navigationHistory = navHistory;
-  if (state.appView === "life") currentTopic().view = "topics";
-  saveState();
-  render();
+  restoreNavigation(previous);
 }
 
 function canGoBack() {
@@ -1592,7 +1608,7 @@ function toggleCollapsed(topicId) {
   }
 
   saveState();
-  render();
+  animateRows(els.topicTree, render, "topicId");
 }
 
 function addTopic(parentId, name) {
@@ -1749,6 +1765,7 @@ function confirmDeleteTopic() {
   }
 
   const ids = descendantIds(topic.id);
+  if (state.taskDrafts) for (const id of ids) delete state.taskDrafts[id];
   state.topics = state.topics.filter((item) => !ids.includes(item.id));
   state.tasks = state.tasks.filter((task) => !ids.includes(task.topicId));
   state.exams = state.exams.filter((exam) => !ids.includes(exam.topicId));
@@ -1778,6 +1795,7 @@ function addTask(event) {
   });
 
   els.taskInput.value = "";
+  rememberTaskDraft();
   saveState();
   render();
 }
@@ -1787,22 +1805,31 @@ function toggleTask(taskId) {
   if (!task) return;
   if (pendingTaskAnimations.has(taskId)) return;
 
-  const row = document.querySelector(`[data-task-id="${taskId}"]`);
+  const list = state.appView === "calendar" ? els.todayTaskList : els.taskList;
+  const row = [...list.children].find(item => item.dataset.taskId === taskId && item.offsetWidth);
   task.done = !task.done;
-  if (task.done) recordActivity(task.text, topicTitle(task.topicId));
+  if (task.done) {
+    recordActivity(task.text, topicTitle(task.topicId));
+    const activity = state.activityHistory[0];
+    offerUndo("Task completed", () => {
+      pendingTaskAnimations.delete(taskId);
+      task.done = false;
+      state.activityHistory = state.activityHistory.filter(item => item !== activity);
+    });
+  }
   saveState();
-  if (task.done && row && state.settings.gentleMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (task.done && row && state.settings.effects !== "off" && motionAllowed()) {
     pendingTaskAnimations.add(taskId);
     row.classList.add("task-completing");
     window.setTimeout(() => {
-      pendingTaskAnimations.delete(taskId);
-      render();
-      celebrate();
-    }, 360);
+      if (!pendingTaskAnimations.delete(taskId) || !task.done) return;
+      animateRows(list, render);
+      if (state.tasks.every(item => item.done)) celebrate();
+    }, 320);
     return;
   }
   render();
-  if (task.done) celebrate();
+  if (task.done && state.tasks.every(item => item.done)) celebrate();
 }
 
 function visibleTaskMatches(task) {
@@ -1821,11 +1848,14 @@ function visibleTaskMatches(task) {
 
 function toggleTaskDetails(taskId) {
   expandedTaskId = expandedTaskId === taskId ? null : taskId;
-  render();
+  animateRows(els.taskList, render);
 }
 
 function deleteTask(taskId) {
-  state.tasks = state.tasks.filter((task) => task.id !== taskId);
+  const index = state.tasks.findIndex(task => task.id === taskId);
+  if (index < 0) return;
+  const [removed] = state.tasks.splice(index, 1);
+  offerUndo("Task removed", () => state.tasks.splice(index, 0, removed));
   saveState();
   render();
 }
@@ -1948,8 +1978,9 @@ function toggleHabit(habitId, key = selectedHabitDate()) {
 
   habit.completedDates = Array.isArray(habit.completedDates) ? habit.completedDates : [];
   if (habitCanComplete(habit, key)) {
-    recordHabitCompletion(habit, key);
-    if (key === todayKey()) celebrate();
+    const eventId = recordHabitCompletion(habit, key);
+    offerUndo("Habit completed", () => removeHabitCompletion(habit, key, eventId));
+    if (key === todayKey() && !state.habits.some(item => habitIsVisible(item,key))) celebrate();
   } else if (habit.completedDates.includes(key) || habitRule(habit, key).mode === "interval" && intervalHabitStatus(habit, key).done) removeHabitCompletion(habit, key);
   else return;
 
@@ -2737,6 +2768,13 @@ function render() {
   const subjectMode = appView === "life";
   const view = subjectMode && ["topics", "homework", "notes"].includes(topic.view)
     ? topic.view : subjectMode ? "topics" : "";
+  const page = JSON.stringify([appView, topic.id, view]);
+  const changedPage = page !== lastPage;
+  if (changedPage) updatePagePosition(page);
+  if (els.taskInput.dataset.area !== topic.id) {
+    els.taskInput.dataset.area = topic.id;
+    els.taskInput.value = state.settings.keepDrafts === false ? "" : state.taskDrafts?.[topic.id] || "";
+  }
   const ids = descendantIds(topic.id);
   const visibleTasks = state.tasks
     .filter((task) => ids.includes(task.topicId))
@@ -2752,7 +2790,7 @@ function render() {
   els.backButton.disabled = !canGoBack();
   els.deleteTopic.disabled = topic.id === "root" || appView !== "life";
   els.renameTopic.hidden = appView !== "life";
-  els.deleteTopic.hidden = appView !== "life";
+  els.deleteTopic.hidden = appView !== "life" || topic.id === "root";
   if (document.activeElement !== els.topicNotes) {
     els.topicNotes.innerHTML = readAreaNote(topic.notes, topic.notesFormat).innerHTML;
   }
@@ -2787,6 +2825,7 @@ function render() {
   });
   applyAppSettings();
 
+  renderToday();
   renderTree();
   renderBreadcrumbs(topic.id);
   renderChildren(topic.id);
@@ -2802,7 +2841,9 @@ function render() {
   renderBrainBoard();
   renderStudio();
   syncAtlasSelects();
-  animateViewChange(`${appView}:${topic.id}:${view}`);
+  if (changedPage) restorePagePosition();
+  animateViewChange(page);
+  goingBack = false;
 }
 
 function animateViewChange(viewKey) {
@@ -2812,10 +2853,14 @@ function animateViewChange(viewKey) {
   els.contentGrid.getAnimations?.().forEach((animation) => animation.cancel());
   if (initialRender || state.settings.gentleMotion === false ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  els.contentGrid.animate?.([
-    { opacity: 0.6, transform: "translateY(3px)" },
-    { opacity: 1, transform: "translateY(0)" }
-  ], { duration: 190, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" });
+  const subtle = state.settings.motionStyle === "subtle";
+  const style = state.settings.transitionStyle || "auto";
+  const slide = style === "slide" || (style === "auto" && state.appView === "life");
+  const offset = slide ? (goingBack ? -1 : 1) * (subtle ? 5 : 14) : 0;
+  els.contentGrid.animate([
+    {opacity:subtle ? .86 : .65, translate:offset + "px 0"},
+    {opacity:1, translate:"0 0"}
+  ], {duration:subtle ? 150 : 240, easing:"cubic-bezier(.2,.75,.25,1)"});
 }
 
 function applyTopicsPlacement() {
@@ -2829,6 +2874,7 @@ function applyTopicsPlacement() {
 
 function titleForAppView(appView) {
   return {
+    today: "Today",
     map: "Area Map",
     calendar: "Calendar",
     brain: "Blabber Board",
@@ -2841,7 +2887,7 @@ function titleForAppView(appView) {
 
 function renderBreadcrumbs(topicId) {
   els.breadcrumbs.innerHTML = "";
-  topicPath(topicId).forEach((topic, index, path) => {
+  topicPath(topicId).slice(0, -1).forEach((topic, index, path) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = topic.title;
@@ -3096,6 +3142,7 @@ function renderTasks(tasks, currentTopicId) {
       <button class="delete-button" type="button" aria-label="Delete task">x</button>
     `;
 
+    enableTaskEdit(item, task);
     item.querySelector(".check-button").addEventListener("click", () => toggleTask(task.id));
     item.querySelector(".delete-button").addEventListener("click", () => deleteTask(task.id));
     item.addEventListener("click", (event) => {
@@ -3103,7 +3150,7 @@ function renderTasks(tasks, currentTopicId) {
       toggleTaskDetails(task.id);
     });
     item.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") toggleTaskDetails(task.id);
+      if (event.key === "Enter" && event.target.matches(".task-body")) toggleTaskDetails(task.id);
     });
     item.querySelector(".subtask-form")?.addEventListener("submit", (event) => addSubtask(event, task.id));
     item.querySelectorAll(".subtask").forEach((subtaskItem) => {
@@ -3157,11 +3204,12 @@ function renderExams(exams) {
   exams.forEach((exam) => {
     const card = document.createElement("article");
     card.className = "exam-card";
+    card.dataset.examId = exam.id;
     card.innerHTML = `
       <div>
         <strong>${escapeHtml(exam.name)}</strong>
         <time>${formatDateTime(exam.when)}</time>
-        <span>${exam.reminderDays} day reminder / ${escapeHtml(topicTitle(exam.topicId))}</span>
+        <span>${Number.isFinite(Number(exam.reminderDays)) ? Number(exam.reminderDays) + "-day reminder / " : ""}${escapeHtml(topicTitle(exam.topicId))}</span>
       </div>
       <div class="row-actions">
         <button class="ghost-button" type="button" data-action="rename">Rename</button>
@@ -3298,6 +3346,7 @@ function renderFinance() {
 
   transactions.forEach((item) => {
     const card = document.createElement("article");
+    card.dataset.transactionId = item.id;
     card.className = `finance-card ${item.type}`;
     card.innerHTML = `
       <div>
@@ -3379,6 +3428,15 @@ function renderCalendar() {
     day: "numeric",
     year: "numeric"
   }).format(new Date(`${selectedKey}T00:00`));
+  const details = document.getElementById("selectedDayItems");
+  details.replaceChildren();
+  if (state.calendarPlannerOpen) {
+    for (const item of calendarItemsForDate(selectedKey).filter(item => item.type !== "task")) {
+      const text = document.createElement("div");
+      text.textContent = item.label;
+      details.append(text);
+    }
+  }
   els.eventAdd.textContent = editingEventId ? "Save event" : "Add event";
   const selectedPlans = state.studyPlans
     .filter((plan) => eventCoversDate(plan, selectedKey))
@@ -3636,6 +3694,7 @@ function renderTimeLane(lane, entries, visibleWindow) {
   });
   arrangeInstantTimeBlocks(renderedBlocks);
   bindBlockSelection(lane, visibleWindow);
+  updateCurrentTime();
 }
 
 function arrangeInstantTimeBlocks(renderedBlocks) {
@@ -3993,6 +4052,11 @@ function renderCalendarMonth() {
     });
 
     const items = calendarItemsForDate(key);
+    if (items.length) {
+      const description = items.map(item => item.label).join(", ");
+      cell.setAttribute("aria-label", shortDate(key) + ", " + description);
+      cell.title = description;
+    }
     const eventItems = items.filter((item) => item.type === "event");
     renderRangeEdgeButtons(cell, key, eventItems);
 
@@ -4151,6 +4215,7 @@ function eventEndTime(plan) {
 }
 
 function celebrate() {
+  if (state.settings.effects !== "celebrate") return;
   if (!state.settings.gentleMotion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const colors = ["#4f6f52", "#d9a441", "#bd654f", "#5b6f9c", "#20231f"];
   els.celebration.innerHTML = "";
@@ -4171,6 +4236,7 @@ function celebrate() {
 }
 
 function showToast(message) {
+  els.toast.querySelector("button")?.remove();
   els.toast.textContent = message;
   els.toast.classList.add("show");
   window.clearTimeout(showToast.timer);

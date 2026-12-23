@@ -317,7 +317,7 @@ function refreshHabitClock() {
 }
 
 function renderHabitChange(update) {
-  const animate = state.appView === "habits" && state.settings.gentleMotion !== false
+  const animate = state.appView === "habits" && state.settings.effects !== "off" && state.settings.gentleMotion !== false
     && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const before = new Map();
   if (animate) els.habitList.querySelectorAll(".habit-card").forEach(card => {
@@ -338,7 +338,10 @@ function renderHabitChange(update) {
     before.delete(card.dataset.habitId);
     const rect = card.getBoundingClientRect();
     if (prior.rect.top !== rect.top) card.animate([{transform:`translateY(${prior.rect.top-rect.top}px)`},{transform:"none"}], {duration:180,easing:"ease-out"});
-    if (!prior.done && card.classList.contains("done")) card.animate([{backgroundColor:prior.background},{backgroundColor:getComputedStyle(card).backgroundColor}], {duration:180});
+    if (!prior.done && card.classList.contains("done")) {
+      card.animate([{backgroundColor:prior.background},{backgroundColor:getComputedStyle(card).backgroundColor}], {duration:180});
+      card.querySelector("span").animate([{opacity:.4},{opacity:1}], {duration:200});
+    }
   });
   for (const {rect,clone,background,border,padding,columns} of before.values()) {
     const habit = state.habits.find(item => item.id === clone.dataset.habitId);

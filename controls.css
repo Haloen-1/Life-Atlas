@@ -110,7 +110,7 @@ body[data-app-view="time"] .topbar { margin-bottom: 12px; }
 .journal-time-clear { display: block; margin: 8px auto 0; padding: 5px 12px; color: var(--muted); background: transparent; font-size: .75rem; }
 body:not(.reduced-motion) .journal-time-popover:popover-open { animation: atlas-menu-in 160ms ease-out; }
 
-body.journal-focus {
+body.journal-focus:where(:not([data-paper=match])) {
   --paper: #edf0ef; --panel: #f5f6f5; --ink: #303c37; --muted: #64716a;
   --line: #c8d2cc; --soft: #e0e8e2; --green-dark: #405d4c; --green: #65816e;
   background: var(--paper); color: var(--ink); color-scheme: light;

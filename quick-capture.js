@@ -15,8 +15,9 @@
       return {
         topics: state.topics.map(topic => ({ id: topic.id, title: topic.title, parentId: topic.parentId })),
         tasks: state.tasks.map(task => ({ id: task.id, topicId: task.topicId, text: task.text, done: task.done, order: task.order })),
-        hoverShading: state.settings.hoverShading !== false,
-        theme: state.settings.theme || "sage", motion: state.settings.gentleMotion !== false
+        hoverShading: state.settings.hoverShading !== false, effects: state.settings.effects !== "off",
+        phase: document.body.dataset.phase, strength: document.body.dataset.motionStyle,
+        theme: document.body.dataset.theme || "sage", motion: state.settings.gentleMotion !== false
       };
     },
     write(action, topicId, text, taskId, done) {
@@ -109,6 +110,8 @@
         const snapshot = api.snapshot();
         doc.body.classList.toggle("hover-shading", snapshot.hoverShading);
         doc.body.dataset.theme = snapshot.theme;
+        doc.body.dataset.phase = snapshot.phase;
+        doc.body.dataset.motionStyle = snapshot.strength;
         doc.body.classList.toggle("reduced-motion", !snapshot.motion);
         topics = snapshot.topics;
         const topic = topics.find(item => item.id === area);
@@ -130,7 +133,7 @@
               const ghost = row.cloneNode(true);
               ghost.querySelector("input").disabled = true;
               api.write("complete", area, "", task.id, true);
-              if (snapshot.motion && !win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+              if (snapshot.motion && snapshot.effects && !win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 taskList.prepend(ghost);
                 ghost.animate([{opacity:0.7,transform:"translateX(0)"},{opacity:0,transform:"translateX(8px)"}],
                   {duration:220,easing:"ease-out"}).finished.then(() => ghost.remove()).catch(() => ghost.remove());
@@ -189,7 +192,9 @@
     popup.document.title = "Life Atlas - Quick capture";
     const meta = popup.document.createElement("meta"); meta.name = "viewport"; meta.content = "width=device-width, initial-scale=1";
     const sheet = popup.document.createElement("link"); sheet.rel = "stylesheet"; sheet.href = new URL("styles.css", location.href).href;
-    popup.document.head.append(meta, sheet);
+    const polish = sheet.cloneNode();
+    polish.href = new URL("atlas-ui.css", location.href).href;
+    popup.document.head.append(meta, sheet, polish);
     popup.document.body.className = "quick-window";
     const control = makePanel(popup.document, true);
     control.open(area, mode); control.input.value = draftInput.value; draftInput.value = "";

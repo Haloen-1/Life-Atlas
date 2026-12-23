@@ -5,7 +5,7 @@ const http = require("node:http");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const root = path.resolve(__dirname, "..");
-const allowed = new Set(["index.html","app.js","habits.js","journal.js","controls.js","quick-capture.js","area-map.js","vendor/d3.v7.min.js","styles.css","controls.css","icon.svg","manifest.json","sw.js"]);
+const allowed = new Set(["index.html","atlas-ui.css","atlas-ui.js","app.js","habits.js","journal.js","controls.js","quick-capture.js","area-map.js","vendor/d3.v7.min.js","styles.css","controls.css","icon.svg","manifest.json","sw.js"]);
 const server = http.createServer((req,res) => {
   const file = new URL(req.url,"http://localhost").pathname.slice(1) || "index.html";
   if (!allowed.has(file)) { res.writeHead(404).end(); return; }

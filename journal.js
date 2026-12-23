@@ -22,6 +22,7 @@ function updateJournalPrompt() {
   const day = Math.floor(Date.parse(key + "T12:00:00Z") / 86400000);
   journalEl("journalBody").placeholder = state.settings.rotatingJournalPrompts === false
     ? journalPrompts[0] : journalPrompts[((day % journalPrompts.length) + journalPrompts.length) % journalPrompts.length];
+  journalEl("journalHint").textContent = journalEl("journalBody").placeholder;
 }
 const reminderSettingKey = channel => channel === "wake" ? "wakeReminder" : "journalReminder";
 
@@ -67,6 +68,12 @@ function updateJournalTimeLabels() {
 function selectScheduleView(view) {
   const journal = view === "journal";
   if (!journal) setJournalFocus();
+  const wasLibrary = !journalEl("journalLibrary").hidden;
+  if (wasLibrary && view !== "library" && state.settings.rememberScroll !== false) scrollMemory.set("library", scrollY);
+  if (state.appView === "time" && state.settings.lastScheduleView !== view) {
+    state.settings.lastScheduleView = view;
+    saveState();
+  }
   journalEl("weeklyView").hidden = view !== "week";
   journalEl("journalView").hidden = !journal;
   journalEl("journalLibrary").hidden = view !== "library";
@@ -80,7 +87,9 @@ function selectScheduleView(view) {
     const selected = journalEl("journalDate")?.value;
     const tile = [...journalEl("libraryEntries").querySelectorAll("[data-period]")].find(button => selected?.startsWith(button.dataset.period));
     tile?.focus({preventScroll:true});
+    if (!wasLibrary && state.settings.rememberScroll !== false && scrollMemory.has("library")) window.scrollTo(0, scrollMemory.get("library"));
   }
+  if (view === "week") scrollToCurrentTime();
   if (!journal) return;
   if (!journalCalendar) {
     const host = journalEl("journalDateControl");
@@ -107,6 +116,21 @@ function revealJournalContent(element) {
   element.animate([{opacity:0.72}, {opacity:1}], {id:"journal-change", duration:150, easing:"ease-out"});
 }
 
+function sizeJournalPage() {
+  if (CSS.supports("field-sizing", "content")) return;
+  const field = journalEl("journalBody");
+  if (state.settings.growJournal === false) {
+    field.style.height = "";
+    return;
+  }
+  if (!field.offsetWidth) return;
+  // Keep the viewport still while measuring a shrinking draft in older WebKit.
+  const top = scrollY;
+  field.style.height = "auto";
+  field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
+  if (scrollY !== top) window.scrollTo({top, behavior:"instant"});
+}
+
 function renderJournalEntry() {
   updateJournalPrompt();
   const key = journalEl("journalDate").value;
@@ -118,7 +142,8 @@ function renderJournalEntry() {
   star.hidden = state.settings.showJournalStars === false;
   star.setAttribute("aria-pressed", String(entry.starred === true));
   star.textContent = entry.starred ? "★" : "☆";
-  journalEl("journalBody").value = entry.body || "";
+  if (body.value !== (entry.body || "")) body.value = entry.body || "";
+  sizeJournalPage();
   journalEl("journalBed").value = entry.bed || "";
   journalEl("journalWake").value = entry.wake || "";
   journalEl("journalSaved").textContent = entry.updatedAt ? "Saved on this device" : "";
@@ -165,18 +190,23 @@ function renderJournalLibrary() {
   host.replaceChildren();
   const periods = new Map();
   const length = { years: 4, months: 7, days: 10 }[zoom];
+  const query = state.settings.libraryTools === false ? "" : journalEl("librarySearch").value.trim().toLowerCase();
+  host.dataset.zoom = zoom;
   for (const date of Object.keys(state.journalEntries || {}).sort().reverse()) {
     const entry = state.journalEntries[date];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !entry || !(entry.body?.trim() || stars && entry.starred)) continue;
     if (libraryStarredOnly && !entry.starred) continue;
+    if (query && !(date + " " + entry.body + " " + new Date(date + "T12:00").toLocaleDateString(undefined,
+      {month:"long", day:"numeric", year:"numeric"})).toLowerCase().includes(query)) continue;
     const key = date.slice(0, length);
     if (!periods.has(key)) periods.set(key, []);
     periods.get(key).push({ date, entry });
   }
   if (!periods.size) {
     const message = document.createElement("p");
-    message.textContent = libraryStarredOnly ? "Star a journal day to see it here." : "Your written entries will appear here.";
+    message.textContent = query ? "No matching journal entries." : libraryStarredOnly ? "Star a journal day to see it here." : "Your written entries will appear here.";
     host.append(message);
+    syncLibraryTimeline();
     return;
   }
   let grid, previousGroup;
@@ -219,25 +249,32 @@ function renderJournalLibrary() {
     }
     tile.addEventListener("click", () => {
       if (zoom === "days") {
-        selectScheduleView("journal");
-        journalEl("journalDate").value = date;
-        renderJournalEntry();
-        journalEl("journalBody").focus();
+        const box = tile.getBoundingClientRect();
+        openJournalDate(date);
+        if (motionAllowed() && state.settings.motionStyle !== "subtle") {
+          const paper = journalEl("journalView");
+          const bounds = paper.getBoundingClientRect();
+          paper.animate([{transformOrigin:(box.left - bounds.left) + "px 0",transform:"scale(.97)"}, {transform:"none"}],
+            {duration:220,easing:"ease-out"});
+        }
       } else {
-        setLibraryZoom(zoom === "years" ? "months" : "days");
+        setLibraryZoom(zoom === "years" ? "months" : "days", tile);
         host.querySelector('[data-period^="' + period + '"]').focus();
       }
     });
     grid.append(tile);
   }
+  syncLibraryTimeline();
 }
 
-function setLibraryZoom(zoom) {
+function setLibraryZoom(zoom, anchor) {
+  const previous = state.appView === "time" && !journalEl("journalLibrary").hidden && libraryZoomAnchor(anchor);
   state.settings.journalLibraryZoom = zoom;
   journalEl("journalLibraryZoom").value = zoom;
   syncAtlasSelects();
   saveState();
   renderJournalLibrary();
+  if (previous) restoreLibraryZoom(previous);
 }
 
 function setupJournalTimeWheels() {
@@ -253,7 +290,7 @@ function setupJournalTimeWheels() {
   let target, trigger, scrollTimer, scrolling = false;
   const commit = (part, value) => {
     if (!target) return;
-    const time = parseTimeValue(target.value || (target.id === "journalBed" ? "22:00" : "07:00"));
+    const time = parseTimeValue(target.value || (["journalBed","sleepStart"].includes(target.id) ? "22:00" : "07:00"));
     if (part === "hour") time.hour12 = Number(value);
     if (part === "minute") time.minute = value;
     if (part === "period") time.period = value;
@@ -261,6 +298,7 @@ function setupJournalTimeWheels() {
     syncTimeWheel(wheel, target.value, {center:false});
     wheel.querySelectorAll("[data-value]").forEach(button => button.setAttribute("aria-pressed", String(button.classList.contains("active"))));
     target.dispatchEvent(new Event("input", {bubbles:true}));
+    target.dispatchEvent(new Event("change", {bubbles:true}));
   };
   const position = () => {
     if (!trigger || !popup.matches(":popover-open")) return;
@@ -268,15 +306,39 @@ function setupJournalTimeWheels() {
     popup.style.left = Math.max(12, Math.min(rect.left, innerWidth - popup.offsetWidth - 12)) + "px";
     popup.style.top = Math.max(12, Math.min(rect.bottom + 8, innerHeight - popup.offsetHeight - 12)) + "px";
   };
-  for (const name of ["Bed", "Wake"]) {
-    const button = journalEl("journal" + name + "Button");
+  const titles = {
+    journalBed:"Went to bed", journalWake:"Woke up", sleepStart:"Sleep", wakeTime:"Wake",
+    timeBlockStart:"Block start", timeBlockEnd:"Block end", habitNewTime:"Habit time",
+    habitEditTime:"Habit time", jrTime:"Reminder time", macJournalTime:"Open Life Atlas"
+  };
+  for (const [id, title] of Object.entries(titles)) {
+    const field = journalEl(id);
+    let button = journalEl(id + "Button");
+    if (!button) {
+      const wrap = document.createElement("span");
+      wrap.className = "clock-input";
+      button = document.createElement("button");
+      button.type = "button";
+      button.id = id + "Wheel";
+      button.title = "Choose " + title.toLowerCase();
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-haspopup", "dialog");
+      button.innerHTML = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg>';
+      field.replaceWith(wrap);
+      wrap.append(field, button);
+    }
+    const fallback = id === "journalBed" || id === "sleepStart" ? "22:00" : "07:00";
     button.setAttribute("aria-controls", popup.id);
     button.addEventListener("click", () => {
       if (popup.matches(":popover-open") && trigger === button) { popup.hidePopover(); return; }
       if (popup.matches(":popover-open")) popup.hidePopover();
-      target = journalEl("journal" + name); trigger = button; scrolling = false; clearTimeout(scrollTimer);
-      journalEl("journalWheelTitle").textContent = name === "Bed" ? "Went to bed" : "Woke up";
-      renderTimeWheel(wheel, target.value || (name === "Bed" ? "22:00" : "07:00"));
+      const parent = field.closest("dialog") || document.body;
+      if (popup.parentElement !== parent) parent.append(popup);
+      popup.setAttribute("aria-label", title);
+      popup.querySelector(".journal-time-clear").hidden = field.required;
+      target = field; trigger = button; scrolling = false; clearTimeout(scrollTimer);
+      journalEl("journalWheelTitle").textContent = title;
+      renderTimeWheel(wheel, target.value || fallback);
       popup.showPopover(); position();
       requestAnimationFrame(() => {
         wheel.querySelectorAll("[data-time-part]").forEach(column => {
@@ -284,7 +346,7 @@ function setupJournalTimeWheels() {
           column.setAttribute("role", "group");
           column.setAttribute("aria-label", column.dataset.timePart);
         });
-        syncTimeWheel(wheel, target.value || (name === "Bed" ? "22:00" : "07:00"));
+        syncTimeWheel(wheel, target.value || fallback);
         wheel.querySelectorAll("[data-value]").forEach(el => el.setAttribute("aria-pressed", String(el.classList.contains("active"))));
       });
     });
@@ -345,7 +407,10 @@ function setupJournal() {
     saveState();
     syncMacJournalSchedule();
   });
+  journalEl("librarySearch").addEventListener("input", renderJournalLibrary);
   setupJournalTimeWheels();
+  journalEl("journalBody").addEventListener("input", sizeJournalPage);
+  window.addEventListener("resize", sizeJournalPage);
   journalEl("journalStar").addEventListener("click", event => {
     const star = event.currentTarget;
     const starred = star.getAttribute("aria-pressed") !== "true";
@@ -392,7 +457,8 @@ function setupJournal() {
     renderReminderSettings();
   });
   journalEl("defaultBlockMinutes").addEventListener("change", () => { state.settings.blockMinutes = Number(journalEl("defaultBlockMinutes").value); saveState(); });
-  selectScheduleView("week");
+  const last = state.settings.lastScheduleView;
+  selectScheduleView(state.appView === "time" && ["journal","library"].includes(last) ? last : "week");
   journalEl("scheduleViews").addEventListener("click", (event) => {
     const view = event.target.closest("[data-schedule-view]")?.dataset.scheduleView;
     if (view) selectScheduleView(view);

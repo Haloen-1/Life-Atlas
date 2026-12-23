@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" href="icon.svg" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="controls.css" />
+    <link rel="stylesheet" href="atlas-ui.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -23,12 +24,14 @@
           </div>
         </div>
 
+        <button class="find-launch" id="findAtlas" type="button" aria-label="Search Life Atlas">Search <kbd>⌘K</kbd></button>
         <button class="primary-button" id="addRootTopic" type="button">
           <span>+</span>
           New life area
         </button>
 
         <nav class="app-nav" aria-label="Main sections">
+          <button class="app-nav-item" type="button" data-app-view="today">Today</button>
           <button class="app-nav-item active" type="button" data-app-view="life">Life</button>
           <button class="app-nav-item" type="button" data-app-view="map">Map</button>
           <button class="app-nav-item" type="button" data-app-view="brain">Blabber</button>
@@ -39,6 +42,7 @@
           <button class="app-nav-item" type="button" data-app-view="exams">Tests</button>
         </nav>
 
+        <nav id="pinnedAreas" aria-label="Pinned areas" hidden></nav>
         <nav class="topic-tree" id="topicTree" aria-label="Life areas"></nav>
         </div>
         <div class="sidebar-footer" id="workspaceDesktopSlot">
@@ -51,7 +55,9 @@
 
       <main class="workspace">
         <header class="topbar">
-          <div class="mobile-workspace-slot" id="workspaceMobileSlot"></div>
+          <div class="mobile-workspace-slot" id="workspaceMobileSlot">
+            <button type="button" class="ghost-button" id="mobileFind">Search</button>
+          </div>
           <div class="title-row">
             <button class="back-button" id="backButton" type="button" aria-label="Go back">&larr;</button>
             <div>
@@ -61,6 +67,7 @@
             </div>
           </div>
           <div class="topbar-actions">
+            <button class="ghost-button" id="pinArea" type="button" aria-pressed="false" hidden>Pin</button>
             <button class="ghost-button" id="renameTopic" type="button">
               Rename
             </button>
@@ -70,8 +77,10 @@
             <button class="ghost-button" id="showNextExam" type="button" hidden>
               Show event tile
             </button>
+            <button type="button" class="ghost-button" id="moreActions" aria-label="More actions" popovertarget="dataMenu">•••</button>
+            <div id="dataMenu" popover>
             <button class="ghost-button" id="exportCalendar" type="button">
-              Export exams
+              Export tests
             </button>
             <button class="ghost-button" id="exportData" type="button">
               Export data
@@ -79,6 +88,7 @@
             <button class="ghost-button" id="importData" type="button">
               Import data
             </button>
+            </div>
           </div>
         </header>
 
@@ -111,6 +121,7 @@
         </div>
 
         <section class="content-grid" id="contentGrid" data-app-view="life">
+          <section id="todayView" aria-label="Today" hidden></section>
           <section class="panel folder-panel">
             <div class="panel-heading">
               <div>
@@ -184,9 +195,9 @@
               </div>
             </div>
             <details class="creator" id="examCreator">
-              <summary>Add a big exam</summary>
+              <summary>Add a test</summary>
               <form class="exam-form" id="examForm">
-                <input id="examName" type="text" placeholder="Exam name" autocomplete="off" required />
+                <input id="examName" type="text" placeholder="Test name" autocomplete="off" required />
                 <div class="date-row" aria-label="Exam date">
                   <select id="examMonth" required aria-label="Month"></select>
                   <select id="examDay" required aria-label="Day"></select>
@@ -202,7 +213,7 @@
                   <option value="7" selected>1 week before</option>
                   <option value="14">2 weeks before</option>
                 </select>
-                <button type="submit">Add exam</button>
+                <button type="submit">Add test</button>
               </form>
             </details>
             <div class="exam-list" id="examList"></div>
@@ -275,7 +286,10 @@
               </header>
               <div class="journal-heading"><div><p class="eyebrow">Daily entry</p><h3>Journal</h3></div><div class="journal-tools"><button type="button" id="journalReminders" class="ghost-button">Reminders</button><button type="button" id="journalTrends" class="ghost-button">Sleep trends</button></div></div>
               <div class="journal-entry-date"><div id="journalDateControl"></div><button type="button" id="journalStar" aria-label="Star this day" aria-pressed="false">☆</button></div>
-              <textarea id="journalBody" aria-label="Journal entry" placeholder="What stuck with you today?"></textarea>
+              <div class="journal-paper">
+                <span id="journalHint" aria-hidden="true"></span>
+                <textarea id="journalBody" aria-label="Journal entry" placeholder="What stuck with you today?"></textarea>
+              </div>
               <div class="journal-sleep">
                 <div class="journal-time-field" data-journal-time="wake"><span>Woke up</span><input id="journalWake" type="time" hidden /><button type="button" id="journalWakeButton" aria-label="Woke up time" aria-haspopup="dialog">Set time</button></div>
                 <div class="journal-time-field" data-journal-time="bed"><span>Went to bed</span><input id="journalBed" type="time" hidden /><button type="button" id="journalBedButton" aria-label="Went to bed time" aria-haspopup="dialog">Set time</button></div><span id="journalDuration"></span>
@@ -292,6 +306,12 @@
                     <button type="button" data-zoom="days">Days</button>
                   </div>
                 </div>
+              </div>
+              <div class="library-controls">
+                <input type="search" id="librarySearch" placeholder="Search entries or dates" aria-label="Search journal entries" />
+                <label id="libraryTimeline" hidden><output id="libraryPeriod"></output>
+                  <input type="range" min="0" value="0" id="libraryScrub" aria-label="Jump through journal dates" />
+                </label>
               </div>
               <div id="libraryEntries"></div>
             </section>
@@ -395,6 +415,7 @@
                   <h4 id="selectedDayTitle">Today</h4>
                   <button class="event-close" id="eventClose" type="button" aria-label="Close event window">x</button>
                 </div>
+                <div id="selectedDayItems"></div>
                 <div class="event-composer" id="eventComposer">
                   <input id="eventName" type="text" placeholder="Event name" autocomplete="off" />
                   <div class="event-style-picker">
@@ -576,6 +597,8 @@
           <p id="studioProgressCopy">A short list is still a list. Keep the next action visible.</p>
         </div>
         <div class="studio-quick-actions">
+          <button type="button" id="workspaceToday">Today</button>
+          <button type="button" id="workspaceFind">Search Life Atlas</button>
           <button type="button" data-studio-action="task">New task</button>
           <button type="button" data-studio-action="area">New area</button>
           <button type="button" id="workspaceJournal">Open journal</button>
@@ -583,6 +606,8 @@
           <button type="button" id="workspaceQuietJournal">Quiet journal</button>
           <button type="button" id="workspaceQuickCapture">Quick capture</button>
           <button type="button" data-studio-action="export">Backup</button>
+          <button type="button" id="workspaceWeek">Weekly schedule</button>
+          <button type="button" id="workspaceReminders">Journal reminders</button>
         </div>
       </section>
       <section class="studio-pane" data-studio-pane="history" hidden>
@@ -632,10 +657,12 @@
       <section class="studio-pane" data-studio-pane="settings" hidden>
         <div class="studio-pane-heading">
           <div>
-            <span class="studio-kicker">Personal settings</span>
-            <h3>Shape the room</h3>
+            <h3>Appearance &amp; motion</h3>
           </div>
         </div>
+        <div id="appearanceSettings"></div>
+        <h3 class="setting-heading">Journal</h3>
+        <div id="readingSettings"></div>
         <label class="studio-setting-row">
           <span><strong>Quiet journal from reminders</strong></span>
           <input id="quietJournalReminders" type="checkbox" checked />
@@ -661,6 +688,8 @@
             <option value="night">Night mode</option>
           </select>
         </label>
+        <h3 class="setting-heading">Navigation &amp; editing</h3>
+        <div id="navigationSettings"></div>
         <label class="studio-setting-row">
           <span><strong>24-hour clock in test picker</strong></span>
           <input id="exam24Hour" type="checkbox" />
@@ -688,6 +717,7 @@
           <span><strong>Gentle motion</strong><small>Ease button presses, view changes and task completion. Follows your device’s reduced motion setting.</small></span>
           <input id="motionToggle" type="checkbox" checked />
         </label>
+        <h3 class="setting-heading">Habits</h3>
         <label class="studio-setting-row">
           <span><strong>Habit deletion</strong><small>Require typing the habit name in the confirmation dialog.</small></span>
           <input id="habitDeleteNameRequired" type="checkbox" />
@@ -704,6 +734,8 @@
           <div class="studio-setting-title"><strong>Visible sections</strong><small>Keep only the tools you actually use.</small></div>
           <div class="section-visibility" id="sectionVisibility"></div>
         </div>
+        <h3 class="setting-heading">Calendar &amp; schedule</h3>
+        <div id="planningSettings"></div>
         <div class="studio-setting-block">
           <div class="studio-setting-title"><strong>Seasons</strong><small>Use your own schedule names.</small></div>
           <div class="season-manager" id="seasonManager"></div>
@@ -717,8 +749,7 @@
         </label>
         <div class="studio-setting-actions">
           <button type="button" id="workspaceHabits">Edit habits</button>
-          <button type="button" id="workspaceWeek">Edit weekly schedule</button>
-          <button type="button" id="workspaceReminders">Journal reminders</button>
+
           <button type="button" data-studio-action="import">Import data</button>
           <button type="button" data-studio-action="export">Export data</button>
           <button type="button" data-studio-action="notifications">Enable alerts</button>
@@ -839,6 +870,12 @@
       </div>
     </div>
 
+    <dialog id="atlasFinder" aria-label="Search Life Atlas">
+      <form method="dialog"><input id="atlasQuery" type="search" aria-label="Search Life Atlas" autocomplete="off" placeholder="Search Life Atlas" autofocus />
+        <button type="submit" class="ghost-button" aria-label="Close search">Esc</button>
+      </form>
+      <div id="atlasResults"></div>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <div class="celebration" id="celebration" aria-hidden="true"></div>
     <input id="importDataFile" type="file" accept=".json,application/json" hidden />
@@ -848,6 +885,7 @@
     <script src="controls.js"></script>
     <script src="journal.js"></script>
     <script src="habits.js"></script>
+    <script src="atlas-ui.js"></script>
     <script src="app.js"></script>
     <script src="quick-capture.js"></script>
   </body>

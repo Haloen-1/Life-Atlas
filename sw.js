@@ -1,9 +1,11 @@
-const CACHE_NAME = "life-atlas-v29-mac-journal";
+const CACHE_NAME = "life-atlas-v30-refinement";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./atlas-ui.js",
+  "./atlas-ui.css",
   "./journal.js",
   "./habits.js",
   "./quick-capture.js",

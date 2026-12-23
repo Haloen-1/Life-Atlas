@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const artifacts = path.join(root, "test-artifacts");
 fs.mkdirSync(artifacts, { recursive: true });
-const allowed = new Set(["index.html", "app.js", "styles.css", "controls.js", "controls.css", "area-map.js",
+const allowed = new Set(["index.html","atlas-ui.css","atlas-ui.js", "app.js", "styles.css", "controls.js", "controls.css", "area-map.js",
   "vendor/d3.v7.min.js", "journal.js", "habits.js", "quick-capture.js", "manifest.json", "sw.js", "icon.svg"]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
 const server = http.createServer((request, response) => {

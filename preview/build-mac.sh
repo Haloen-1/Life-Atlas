@@ -10,7 +10,7 @@ resources="$app/Contents/Resources"
 web="$resources/atlas"
 mkdir -p "$web/vendor"
 # Include only runtime files. Keep the packaged preview visibly distinct even in a pop-out.
-cp styles.css controls.css controls.js habits.js area-map.js journal.js icon.svg "$web/"
+cp atlas-ui.js atlas-ui.css styles.css controls.css controls.js habits.js area-map.js journal.js icon.svg "$web/"
 cp vendor/d3.v7.min.js "$web/vendor/"
 if [ -f Life-Atlas-Windows-Reminders.zip ]; then cp Life-Atlas-Windows-Reminders.zip "$web/"; fi
 sed -e '/rel="manifest"/d' -e 's/<title>Life Atlas</<title>Life Atlas Preview</' \
